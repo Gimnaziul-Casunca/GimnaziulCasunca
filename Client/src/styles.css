@@ -333,3 +333,7 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
   .tbl.users-tbl td:nth-child(2) { grid-column: 3; grid-row: 1; justify-content: flex-end; }
   .tbl.users-tbl td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--line); text-align: left; color: inherit; font-size: inherit; }
 }
+
+/* link „Contul meu” din antet (#14) */
+.nav-user a.who { padding: 6px 10px; color: #c9d6ea; font-weight: 600; }
+.nav-user a.who.active { background: rgba(255,255,255,.12); color: #fff; }
