@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useUI } from '../components/ui.jsx';
 
@@ -20,6 +20,10 @@ export default function NewYear() {
   const [backup, setBackup] = useState(null); // { name, counts }
   const [backupBusy, setBackupBusy] = useState(false);
   const [skip, setSkip] = useState(false);
+  const [mode, setMode] = useState('promote'); // 'promote' = trecere în clasa următoare, 'clear' = ștergere completă
+  const [preview, setPreview] = useState(null);
+  const loadPreview = () => api('GET', '/promote/preview').then(setPreview).catch(() => setPreview(null));
+  useEffect(() => { loadPreview(); }, []);
 
   const download = async () => {
     setBackupBusy(true);
@@ -35,8 +39,11 @@ export default function NewYear() {
 
   const run = async () => {
     setBusy(true);
-    try { await api('DELETE', '/cleardata'); toast('Datele anului școlar au fost șterse.'); setText(''); }
-    catch (e) { toast(e.message, 'bad'); }
+    try {
+      if (mode === 'promote') { const r = await api('POST', '/promote'); toast(r.message); }
+      else { await api('DELETE', '/cleardata'); toast('Datele anului școlar au fost șterse.'); }
+      setText(''); loadPreview();
+    } catch (e) { toast(e.message, 'bad'); }
     setBusy(false);
   };
 
@@ -47,7 +54,7 @@ export default function NewYear() {
     <div className="narrow">
       <div className="card danger-zone">
         <h1>An școlar nou</h1>
-        <div className="alert warn"><b>Atenție, acțiunea nu poate fi anulată.</b> Se șterg toți elevii, notele și mediile din <b>ambele semestre</b>.</div>
+        <div className="alert warn"><b>Atenție, acțiunea nu poate fi anulată.</b> Notele și mediile din <b>ambele semestre</b> se șterg.</div>
 
         <section className="step">
           <h3><span className="step-n">1</span> Descărcați copia de siguranță</h3>
@@ -65,11 +72,23 @@ export default function NewYear() {
         </section>
 
         <section className={`step ${ready ? '' : 'disabled'}`} aria-disabled={!ready}>
-          <h3><span className="step-n">2</span> Ștergeți datele anului școlar</h3>
+          <h3><span className="step-n">2</span> Alegeți ce se întâmplă cu elevii</h3>
+          <div className="choice" role="radiogroup" aria-label="Acțiune">
+            <label className={`choice-opt ${mode === 'promote' ? 'on' : ''}`}>
+              <input type="radio" name="mode" checked={mode === 'promote'} onChange={() => setMode('promote')} disabled={!ready} />
+              <span><b>Trec în clasa următoare</b> (recomandat)<br />
+                <small className="muted">Clasa crește cu 1, notele se golesc, absolvenții clasei a 9-a sunt scoși.
+                  {preview && <> Din Semestrul {preview.source === 2 ? 'II' : 'I'}: <b>{preview.promoted}</b> elevi trec, <b>{preview.graduates}</b> absolvă.</>}</small></span>
+            </label>
+            <label className={`choice-opt ${mode === 'clear' ? 'on' : ''}`}>
+              <input type="radio" name="mode" checked={mode === 'clear'} onChange={() => setMode('clear')} disabled={!ready} />
+              <span><b>Șterg toți elevii</b><br /><small className="muted">Catalogul rămâne gol; elevii se introduc din nou.</small></span>
+            </label>
+          </div>
           <label className="field"><span>Pentru confirmare scrieți <b>{WORD}</b></span>
             <input value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoComplete="off" disabled={!ready} />
           </label>
-          <button className="btn danger-solid block" disabled={!ready || text !== WORD || busy} onClick={run}>{busy ? 'Se șterge…' : 'Șterge datele anului școlar'}</button>
+          <button className="btn danger-solid block" disabled={!ready || text !== WORD || busy} onClick={run}>{busy ? 'Se procesează…' : mode === 'promote' ? 'Trece elevii în clasa următoare' : 'Șterge datele anului școlar'}</button>
           {!ready && <p className="muted small m0">Descărcați mai întâi copia de siguranță.</p>}
         </section>
       </div>

@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const { secret } = require('./config')
 const { SUBJECTS, average } = require('./subjects')
+const LAST_CLASS = 9 // ultima clasă a gimnaziului; elevii ei absolvă
 const rateLimit = require('./Midleware/rateLimit')
 
 const generateAccessToken = (user) =>
@@ -265,6 +266,39 @@ class authController {
         } catch (e) {
             console.error('Backup:', e)
             return res.status(500).json({ message: 'Eroare de server la crearea copiei.' })
+        }
+    }
+
+    // Trecerea în clasa următoare. Sursa: elevii din semestrul II (sau din semestrul I dacă II e gol).
+    // Clasa crește cu 1, notele și mediile se golesc, absolvenții (clasa a 9-a) sunt scoși.
+    async promotionSource() {
+        const fromSem2 = (await Elev2.countDocuments()) > 0
+        const students = await (fromSem2 ? Elev2 : Elev).find({}, { IDNP: 1, Name: 1, Surname: 1, Class: 1 }).lean()
+        const next = students.filter((s) => s.Class < LAST_CLASS).map((s) => ({ IDNP: s.IDNP, Name: s.Name, Surname: s.Surname, Class: s.Class + 1 }))
+        return { fromSem2, total: students.length, next, graduates: students.length - next.length }
+    }
+
+    async promotePreview(req, res) {
+        try {
+            const p = await c.promotionSource()
+            return res.json({ source: p.fromSem2 ? 2 : 1, total: p.total, promoted: p.next.length, graduates: p.graduates })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    }
+
+    async promote(req, res) {
+        try {
+            const p = await c.promotionSource()
+            if (!p.total) return res.status(400).json({ message: 'Nu există elevi de trecut în clasa următoare.' })
+            await Promise.all([Elev2.deleteMany(), ElevM1.deleteMany(), ElevM2.deleteMany()])
+            await Elev.deleteMany()
+            if (p.next.length) await Elev.insertMany(p.next, { ordered: false })
+            return res.json({ promoted: p.next.length, graduates: p.graduates, message: `${p.next.length} elevi au trecut în clasa următoare, ${p.graduates} absolvenți au fost scoși.` })
+        } catch (e) {
+            console.error('Trecere în clasa următoare:', e)
+            return res.status(500).json({ message: 'Eroare de server la trecerea în clasa următoare. Restaurați din copia de siguranță dacă e nevoie.' })
         }
     }
 
