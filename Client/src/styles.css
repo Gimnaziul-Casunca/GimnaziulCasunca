@@ -393,3 +393,14 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 /* virgula dintre note (#39) */
 .grades { align-items: flex-end; }
 .grades .sep { margin: 0 1px 0 -4px; color: var(--muted); font-weight: 700; line-height: 1; padding-bottom: 3px; }
+
+/* finisare an școlar (#43) */
+.year-end .card + .card, .year-end .card + details { margin-top: 16px; }
+.steps-list { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; }
+.archives { list-style: none; margin: 8px 0 12px; padding: 0; }
+.archives li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.archives li.undone { opacity: .6; }
+.archives .actions { display: flex; gap: 6px; }
+.restore-file label.btn { cursor: pointer; }
+.more-actions summary { cursor: pointer; font-weight: 700; }
+.more-actions[open] summary { margin-bottom: 8px; }
