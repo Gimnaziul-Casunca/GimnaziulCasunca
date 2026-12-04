@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b4d8c"/><stop offset="1" stop-color="#0f2f5a"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="214" fill="none" stroke="#f4c542" stroke-width="10" opacity=".9"/>
+  <!-- tichia de absolvent -->
+  <polygon points="256,92 404,152 256,212 108,152" fill="#f4c542"/>
+  <path d="M180 180 v46 c0 22 34 38 76 38 s76-16 76-38 v-46 l-76 31 z" fill="#e0ac1f"/>
+  <path d="M390 158 v62" stroke="#f4c542" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="390" cy="228" r="11" fill="#f4c542"/>
+  <!-- cartea deschisă -->
+  <path d="M256 300 c-40-22-92-26-136-14 v108 c44-12 96-8 136 14 z" fill="#ffffff"/>
+  <path d="M256 300 c40-22 92-26 136-14 v108 c-44-12-96-8-136 14 z" fill="#e8eef8"/>
+  <path d="M256 300 v108" stroke="#0f2f5a" stroke-width="5"/>
+  <g stroke="#9fb3d1" stroke-width="5" stroke-linecap="round">
+    <path d="M146 318 c30-6 62-4 88 6"/><path d="M146 342 c30-6 62-4 88 6"/><path d="M146 366 c30-6 62-4 88 6"/>
+    <path d="M278 324 c26-10 58-12 88-6"/><path d="M278 348 c26-10 58-12 88-6"/><path d="M278 372 c26-10 58-12 88-6"/>
+  </g>
+  <text x="256" y="464" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="44" fill="#f4c542" letter-spacing="6">G · C</text>
+</svg>
