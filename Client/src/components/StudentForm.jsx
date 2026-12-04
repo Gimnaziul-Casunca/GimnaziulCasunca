@@ -130,7 +130,7 @@ export default function StudentForm({ student, semester, defaultClass, onClose, 
           <h3 className="m0">Note: {SEM_LABEL[tab]}</h3>
           <label className="check small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> toate disciplinele</label>
         </div>
-        <p className="muted small m0 mb">Notele se scriu separate prin spațiu, ex. <code>9 10 8</code>. Media se calculează automat.{!isNew && ' Puteți completa ambele semestre și apăsa o singură dată „Salvează”.'}</p>
+        <p className="muted small m0 mb">Notele se scriu separate prin spațiu, ex. <code>9 10 8</code> sau <code>9, 10, 8</code>. Media se calculează automat.{!isNew && ' Puteți completa ambele semestre și apăsa o singură dată „Salvează”.'}</p>
         {loading ? <p className="muted small">Se încarcă notele…</p>
           : d.Class === '' && !all ? <div className="alert info">Alegeți clasa ca să vedeți disciplinele ei.</div> : (
             <div className="grades-grid">

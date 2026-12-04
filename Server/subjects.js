@@ -5,10 +5,18 @@ const SUBJECTS = ['Romana', 'Engleza', 'Rusa', 'Mate', 'Istoria', 'Geografia', '
 
 // media notelor dintr-un text ("9 8 10" -> 9); 0 dacă nu sunt note
 function average(str) {
-  const nums = String(str || '').match(/\d+(?:[.,]\d+)?/g);
-  if (!nums) return 0;
-  const sum = nums.reduce((s, n) => s + parseFloat(n.replace(',', '.')), 0);
+  const nums = parseGrades(str);
+  if (!nums.length) return 0;
+  const sum = nums.reduce((s, n) => s + n, 0);
   return Math.round((sum / nums.length) * 100) / 100;
 }
 
-module.exports = { SUBJECTS, average };
+// notele dintr-un text: separate prin spațiu, virgulă sau „;” ("10,8,8" = 10 8 8);
+// punctul e zecimal (mediile se păstrează ca "8.5")
+function parseGrades(str) {
+  return (String(str || '').match(/\d+(?:\.\d+)?/g) || []).map(Number);
+}
+// scrierea uniformă a notelor la salvare: "10,8, 8" -> "10 8 8"
+const normalizeGrades = (str) => String(str ?? '').replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+module.exports = { SUBJECTS, average, parseGrades, normalizeGrades };
