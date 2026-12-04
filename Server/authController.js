@@ -249,6 +249,25 @@ class authController {
         }
     }
 
+    // copie completă a datelor anului școlar (elevi + medii, ambele semestre), ca fișier JSON
+    async backup(req, res) {
+        try {
+            const strip = (list) => list.map(({ _id, __v, ...rest }) => rest)
+            const [sem1, sem2, med1, med2] = await Promise.all([Elev, Elev2, ElevM1, ElevM2].map((M) => M.find().lean()))
+            const date = new Date().toISOString().slice(0, 10)
+            res.set('Content-Disposition', `attachment; filename="gimnaziu-backup-${date}.json"`)
+            return res.json({
+                exportedAt: new Date().toISOString(),
+                exportedBy: req.user.username,
+                counts: { semestrul1: sem1.length, semestrul2: sem2.length, medii1: med1.length, medii2: med2.length },
+                semestrul1: strip(sem1), semestrul2: strip(sem2), medii1: strip(med1), medii2: strip(med2),
+            })
+        } catch (e) {
+            console.error('Backup:', e)
+            return res.status(500).json({ message: 'Eroare de server la crearea copiei.' })
+        }
+    }
+
     // începutul unui an școlar nou: șterge elevii și mediile ambelor semestre
     async ClearDB(req, res) {
         try {

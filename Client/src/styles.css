@@ -337,3 +337,10 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 /* link „Contul meu” din antet (#14) */
 .nav-user a.who { padding: 6px 10px; color: #c9d6ea; font-weight: 600; }
 .nav-user a.who.active { background: rgba(255,255,255,.12); color: #fff; }
+
+/* An școlar nou: pași (#15) */
+.step { padding: 14px 0; border-top: 1px solid var(--line); }
+.step h3 { display: flex; align-items: center; gap: 10px; }
+.step-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-size: .85rem; }
+.step.disabled { opacity: .55; }
+.skip-backup { margin-top: 12px; display: flex; }
