@@ -7,7 +7,7 @@ const ElevM2 = require('./models/ElevMed2')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const { secret } = require('./config')
-const { SUBJECTS, average } = require('./subjects')
+const { SUBJECTS, average, normalizeGrades } = require('./subjects')
 const LAST_CLASS = 9 // ultima clasă a gimnaziului; elevii ei absolvă
 const rateLimit = require('./Midleware/rateLimit')
 
@@ -20,7 +20,7 @@ function studentFields(body) {
     if (body.Name !== undefined) out.Name = String(body.Name).trim().slice(0, 60)
     if (body.Surname !== undefined) out.Surname = String(body.Surname).trim().slice(0, 60)
     if (body.Class !== undefined && body.Class !== '') out.Class = parseInt(body.Class, 10)
-    for (const s of SUBJECTS) if (body[s] !== undefined) out[s] = String(body[s] ?? '').trim().slice(0, 300)
+    for (const s of SUBJECTS) if (body[s] !== undefined) out[s] = normalizeGrades(body[s]).slice(0, 300)
     return out
 }
 const validIdnp = (v) => /^\d{13}$/.test(String(v || '').trim())

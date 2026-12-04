@@ -22,7 +22,8 @@ export function subjectsFor(cls, student = {}) {
   return SUBJECTS.map(([k]) => k).filter((k) => own.includes(k) || String(student[k] || '').trim());
 }
 
-export const parseGrades = (str) => (String(str || '').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => parseFloat(n.replace(',', '.')));
+// notele: separate prin spațiu, virgulă sau „;” ("10,8,8" = 10 8 8); punctul e zecimal (medii "8.5")
+export const parseGrades = (str) => (String(str || '').match(/\d+(?:\.\d+)?/g) || []).map(Number);
 export function average(str) {
   const g = parseGrades(str);
   return g.length ? Math.round((g.reduce((a, b) => a + b, 0) / g.length) * 100) / 100 : null;
