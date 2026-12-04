@@ -160,6 +160,29 @@ class authController {
         return res.json({ username: req.user.username, roles: req.user.roles || [] })
     }
 
+    // începutul semestrului II: copiază elevii din semestrul I (fără note); cei existenți nu se dublează
+    async copySemester(req, res) {
+        try {
+            const sem1Students = await Elev.find({}, { IDNP: 1, Name: 1, Surname: 1, Class: 1 }).lean()
+            if (!sem1Students.length) return res.json({ copied: 0, skipped: 0, message: 'În semestrul I nu există elevi.' })
+            const existing = new Set((await Elev2.find({}, { IDNP: 1 }).lean()).map((s) => s.IDNP))
+            const toCopy = sem1Students.filter((s) => !existing.has(s.IDNP))
+            if (toCopy.length) {
+                await Elev2.bulkWrite(toCopy.map((s) => ({
+                    updateOne: {
+                        filter: { IDNP: s.IDNP },
+                        update: { $setOnInsert: { IDNP: s.IDNP, Name: s.Name, Surname: s.Surname, Class: s.Class } },
+                        upsert: true,
+                    },
+                })))
+            }
+            return res.json({ copied: toCopy.length, skipped: sem1Students.length - toCopy.length })
+        } catch (e) {
+            console.error('Copiere semestru:', e)
+            return res.status(500).json({ message: 'Eroare de server la copierea elevilor.' })
+        }
+    }
+
     // începutul unui an școlar nou: șterge elevii și mediile ambelor semestre
     async ClearDB(req, res) {
         try {
