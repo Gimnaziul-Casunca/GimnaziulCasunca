@@ -31,7 +31,7 @@ export default function Header({ user, onLogout }) {
           <NavLink to="/" end onClick={close}>Notele elevului</NavLink>
           {user && <NavLink to="/admin" onClick={close}>Administrare</NavLink>}
           {isAdmin && <NavLink to="/utilizatori" onClick={close}>Utilizatori</NavLink>}
-          {isAdmin && <NavLink to="/an-nou" onClick={close}>An școlar nou</NavLink>}
+          {isAdmin && <NavLink to="/an-nou" onClick={close}>Finisare an</NavLink>}
           {user
             ? <span className="nav-user"><NavLink to="/cont" className="who" onClick={close} title="Contul meu: schimbarea parolei">👤 {user.username}</NavLink><button className="btn sm ghost" onClick={logout}>Ieșire</button></span>
             : <NavLink to="/login" className="login-link" onClick={close}>Autentificare</NavLink>}

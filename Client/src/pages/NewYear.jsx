@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, listCache } from '../api';
 import { useUI } from '../components/ui.jsx';
 
-const WORD = 'AN NOU';
+const WORD = 'FINISARE';
+const KIND = { finish: 'Finisare an', restore: 'Înainte de restaurare / anulare', clear: 'Înainte de ștergerea tuturor elevilor', promote: 'Înainte de trecerea în clasa următoare' };
+const dt = (d) => new Date(d).toLocaleString('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function saveJson(name, data) {
   const a = document.createElement('a');
@@ -11,87 +13,145 @@ function saveJson(name, data) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-// Începutul anului școlar: se șterg elevii și notele ambelor semestre (doar administratorul).
-// Ștergerea devine posibilă abia după descărcarea copiei de siguranță (sau o renunțare explicită).
+// Finisarea anului școlar (doar administratorul): export + note șterse + elevii +1 clasă + clasa a 9-a scoasă.
+// Fiecare operație poate fi anulată din istoric (datele se readuc exact ca înainte).
 export default function NewYear() {
-  const { toast } = useUI();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [backup, setBackup] = useState(null); // { name, counts }
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [skip, setSkip] = useState(false);
-  const [mode, setMode] = useState('promote'); // 'promote' = trecere în clasa următoare, 'clear' = ștergere completă
+  const { toast, confirm } = useUI();
   const [preview, setPreview] = useState(null);
-  const loadPreview = () => api('GET', '/promote/preview').then(setPreview).catch(() => setPreview(null));
-  useEffect(() => { loadPreview(); }, []);
+  const [archives, setArchives] = useState({ loading: true, list: [] });
+  const [agree, setAgree] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState('');
 
-  const download = async () => {
-    setBackupBusy(true);
-    try {
-      const data = await api('GET', '/backup');
-      const name = `gimnaziu-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      saveJson(name, data);
-      setBackup({ name, counts: data.counts });
-      toast('Copia de siguranță a fost descărcată.');
-    } catch (e) { toast(e.message, 'bad'); }
-    setBackupBusy(false);
+  const load = useCallback(() => {
+    api('GET', '/year/preview').then(setPreview).catch(() => setPreview(null));
+    api('GET', '/year/archives').then((list) => setArchives({ loading: false, list })).catch((e) => setArchives({ loading: false, list: [], error: e.message }));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const changed = () => { listCache.clear(); load(); };
+
+  const download = async (a) => {
+    const data = await api('GET', `/year/archives/${a.id}`);
+    saveJson(`gimnaziu-export-${new Date(a.createdAt).toISOString().slice(0, 10)}.json`, data);
   };
 
-  const run = async () => {
-    setBusy(true);
+  const finish = async () => {
+    setBusy('finish');
     try {
-      if (mode === 'promote') { const r = await api('POST', '/promote'); toast(r.message); }
-      else { await api('DELETE', '/cleardata'); toast('Datele anului școlar au fost șterse.'); }
-      setText(''); loadPreview();
+      const r = await api('POST', '/year/finish');
+      toast(r.message);
+      setText(''); setAgree(false);
+      try { await download({ id: r.archiveId, createdAt: new Date() }); } catch { toast('Exportul nu s-a descărcat; îl găsiți în istoric.', 'bad'); }
+      changed();
     } catch (e) { toast(e.message, 'bad'); }
-    setBusy(false);
+    setBusy('');
   };
 
-  const ready = !!backup || skip;
-  const c = backup?.counts;
+  const undo = async (a) => {
+    const c = a.counts || {};
+    const ok = await confirm({
+      title: 'Anulează operația',
+      text: `Datele se readuc exact ca pe ${dt(a.createdAt)} (Sem. I: ${c.semestrul1 ?? 0} elevi, Sem. II: ${c.semestrul2 ?? 0} elevi, cu toate notele). Ce s-a introdus după această dată se înlocuiește; starea de acum se arhivează automat, deci și anularea poate fi anulată.`,
+      ok: 'Readu datele', danger: true,
+    });
+    if (!ok) return;
+    setBusy(a.id);
+    try { const r = await api('POST', `/year/archives/${a.id}/undo`); toast(r.message); changed(); }
+    catch (e) { toast(e.message, 'bad'); }
+    setBusy('');
+  };
+
+  const restoreFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch { toast('Fișierul nu este un export JSON valid.', 'bad'); return; }
+    const n1 = data.semestrul1?.length ?? 0, n2 = data.semestrul2?.length ?? 0;
+    const ok = await confirm({
+      title: 'Restaurare din fișier',
+      text: `Din „${f.name}” se restaurează Sem. I: ${n1} elevi, Sem. II: ${n2} elevi. Toate datele actuale se înlocuiesc (se arhivează automat înainte).`,
+      ok: 'Restaurează', danger: true,
+    });
+    if (!ok) return;
+    setBusy('file');
+    try { const r = await api('POST', '/year/restore', data); toast(r.message); changed(); }
+    catch (err) { toast(err.message, 'bad'); }
+    setBusy('');
+  };
+
+  const clearAll = async () => {
+    const ok = await confirm({ title: 'Șterge toți elevii', text: 'Se șterg toți elevii, notele și mediile din ambele semestre. Datele se arhivează înainte și pot fi readuse din istoric.', ok: 'Șterge tot', danger: true });
+    if (!ok) return;
+    setBusy('clear');
+    try { const r = await api('DELETE', '/cleardata'); toast(r.message); changed(); }
+    catch (e) { toast(e.message, 'bad'); }
+    setBusy('');
+  };
+
+  const p = preview;
+  const lastFinish = archives.list.find((a) => a.kind === 'finish' && !a.undoneAt);
 
   return (
-    <div className="narrow">
+    <div className="narrow year-end">
       <div className="card danger-zone">
-        <h1>An școlar nou</h1>
-        <div className="alert warn"><b>Atenție, acțiunea nu poate fi anulată.</b> Notele și mediile din <b>ambele semestre</b> se șterg.</div>
-
-        <section className="step">
-          <h3><span className="step-n">1</span> Descărcați copia de siguranță</h3>
-          <p className="muted small">Un fișier JSON cu toți elevii, notele și mediile ambelor semestre. Păstrați-l pe calculator sau pe un stick.</p>
-          <button className="btn primary" onClick={download} disabled={backupBusy}>{backupBusy ? 'Se pregătește…' : backup ? '⬇ Descarcă din nou' : '⬇ Descarcă backup'}</button>
-          {backup && (
-            <div className="alert info">
-              ✅ Salvat: <b>{backup.name}</b>
-              {c && <> · Sem. I: {c.semestrul1} elevi · Sem. II: {c.semestrul2} elevi · medii: {c.medii1 + c.medii2}</>}
-            </div>
-          )}
-          {!backup && (
-            <label className="check small skip-backup"><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} /> Nu am nevoie de copie de siguranță</label>
-          )}
-        </section>
-
-        <section className={`step ${ready ? '' : 'disabled'}`} aria-disabled={!ready}>
-          <h3><span className="step-n">2</span> Alegeți ce se întâmplă cu elevii</h3>
-          <div className="choice" role="radiogroup" aria-label="Acțiune">
-            <label className={`choice-opt ${mode === 'promote' ? 'on' : ''}`}>
-              <input type="radio" name="mode" checked={mode === 'promote'} onChange={() => setMode('promote')} disabled={!ready} />
-              <span><b>Trec în clasa următoare</b> (recomandat)<br />
-                <small className="muted">Clasa crește cu 1, notele se golesc, absolvenții clasei a 9-a sunt scoși.
-                  {preview && <> Din Semestrul {preview.source === 2 ? 'II' : 'I'}: <b>{preview.promoted}</b> elevi trec, <b>{preview.graduates}</b> absolvă.</>}</small></span>
-            </label>
-            <label className={`choice-opt ${mode === 'clear' ? 'on' : ''}`}>
-              <input type="radio" name="mode" checked={mode === 'clear'} onChange={() => setMode('clear')} disabled={!ready} />
-              <span><b>Șterg toți elevii</b><br /><small className="muted">Catalogul rămâne gol; elevii se introduc din nou.</small></span>
-            </label>
+        <h1>Finisare an școlar</h1>
+        <p className="muted">La finisare, în ordine:</p>
+        <ol className="steps-list">
+          <li><b>Export</b> al tuturor datelor din Semestrul I și II (elevi, note, medii): se descarcă fișierul și rămâne o arhivă în istoric.</li>
+          <li>Toate <b>notele și mediile se șterg</b>.</li>
+          <li>Elevii <b>trec în clasa următoare</b> (+1); elevii clasei a 9-a absolvă și <b>dispar</b> din listă.</li>
+        </ol>
+        {p && (
+          <div className="alert info">
+            Acum: Sem. I <b>{p.counts.semestrul1}</b> elevi · Sem. II <b>{p.counts.semestrul2}</b> elevi.
+            {p.total > 0 && <> După finisare (din Semestrul {p.source === 2 ? 'II' : 'I'}): <b>{p.promoted}</b> elevi trec, <b>{p.graduates}</b> absolvă.</>}
           </div>
-          <label className="field"><span>Pentru confirmare scrieți <b>{WORD}</b></span>
-            <input value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoComplete="off" disabled={!ready} />
-          </label>
-          <button className="btn danger-solid block" disabled={!ready || text !== WORD || busy} onClick={run}>{busy ? 'Se procesează…' : mode === 'promote' ? 'Trece elevii în clasa următoare' : 'Șterge datele anului școlar'}</button>
-          {!ready && <p className="muted small m0">Descărcați mai întâi copia de siguranță.</p>}
-        </section>
+        )}
+        <label className="check small mb"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> Am înțeles ce se întâmplă (operația se poate anula din istoric)</label>
+        <label className="field"><span>Pentru confirmare scrieți <b>{WORD}</b></span>
+          <input value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoComplete="off" disabled={!agree} />
+        </label>
+        <button className="btn danger-solid block lg" disabled={!agree || text !== WORD || !!busy || !p?.total} onClick={finish}>
+          {busy === 'finish' ? 'Se finisează…' : '🎓 Finisează anul școlar'}
+        </button>
+        {p && !p.total && <p className="muted small m0">Nu există elevi: nu e nimic de finisat.</p>}
       </div>
+
+      <div className="card">
+        <h2>Anulare finisare / istoric</h2>
+        <p className="muted small">Înaintea fiecărei operații mari se păstrează o arhivă. „Readu datele” revine exact la starea de atunci.</p>
+        {lastFinish && <div className="alert warn small">Ultima finisare: <b>{dt(lastFinish.createdAt)}</b> ({lastFinish.by}). Pentru a o anula apăsați „Readu datele” la ea.</div>}
+        {archives.loading ? <p className="muted small">Se încarcă…</p>
+          : archives.error ? <div className="alert bad">{archives.error}</div>
+            : !archives.list.length ? <p className="muted small">Încă nu există arhive.</p>
+              : (
+                <ul className="archives">
+                  {archives.list.map((a) => (
+                    <li key={a.id} className={a.undoneAt ? 'undone' : ''}>
+                      <div className="grow">
+                        <b>{KIND[a.kind] || a.kind}</b> · {dt(a.createdAt)}{a.by ? ` · ${a.by}` : ''}
+                        <div className="muted small">Sem. I: {a.counts?.semestrul1 ?? 0} elevi · Sem. II: {a.counts?.semestrul2 ?? 0} elevi
+                          {a.undoneAt && <> · <b>anulat</b> pe {dt(a.undoneAt)}{a.undoneBy ? ` (${a.undoneBy})` : ''}</>}</div>
+                      </div>
+                      <div className="actions">
+                        <button className="btn sm" onClick={() => download(a).catch((e) => toast(e.message, 'bad'))}>⬇ Export</button>
+                        {!a.undoneAt && <button className="btn sm danger" onClick={() => undo(a)} disabled={!!busy}>{busy === a.id ? 'Se readuc…' : '↶ Readu datele'}</button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+        <div className="restore-file">
+          <label className="btn">{busy === 'file' ? 'Se restaurează…' : '📂 Restaurare din fișier (export JSON)'}<input type="file" accept=".json,application/json" hidden onChange={restoreFile} disabled={!!busy} /></label>
+        </div>
+      </div>
+
+      <details className="card more-actions">
+        <summary>Alte acțiuni</summary>
+        <p className="muted small">Șterge toți elevii, notele și mediile (fără trecere în clasa următoare). Se poate anula din istoric.</p>
+        <button className="btn danger" onClick={clearAll} disabled={!!busy}>{busy === 'clear' ? 'Se șterge…' : 'Șterge toți elevii'}</button>
+      </details>
     </div>
   );
 }

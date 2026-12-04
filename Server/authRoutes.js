@@ -1,6 +1,7 @@
 const Router = require('express')
 const router = new Router()
 const controller = require('./authController')
+const yearEnd = require('./yearEnd')
 const auth = require('./Midleware/authMidleware')
 const role = require('./Midleware/roleMidleware')
 const rateLimit = require('./Midleware/rateLimit')
@@ -50,5 +51,13 @@ router.get('/backup', admin, controller.backup)
 router.get('/promote/preview', admin, controller.promotePreview)
 router.post('/promote', admin, controller.promote)
 router.delete('/cleardata', admin, controller.ClearDB)
+
+// finisarea anului școlar și anularea ei (doar administratorul)
+router.get('/year/preview', admin, yearEnd.preview)
+router.post('/year/finish', admin, yearEnd.finish)
+router.get('/year/archives', admin, yearEnd.list)
+router.get('/year/archives/:id', admin, yearEnd.download)
+router.post('/year/archives/:id/undo', admin, yearEnd.undo)
+router.post('/year/restore', admin, yearEnd.restoreFile)
 
 module.exports = router

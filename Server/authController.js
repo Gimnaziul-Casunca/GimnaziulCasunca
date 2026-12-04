@@ -10,6 +10,7 @@ const { secret } = require('./config')
 const { SUBJECTS, average, normalizeGrades } = require('./subjects')
 const LAST_CLASS = 9 // ultima clasă a gimnaziului; elevii ei absolvă
 const rateLimit = require('./Midleware/rateLimit')
+const { archiveCurrent } = require('./yearEnd')
 
 const generateAccessToken = (user) =>
     jwt.sign({ id: user._id, username: user.username, roles: user.roles }, secret, { expiresIn: '24h' })
@@ -337,6 +338,7 @@ class authController {
         try {
             const p = await c.promotionSource()
             if (!p.total) return res.status(400).json({ message: 'Nu există elevi de trecut în clasa următoare.' })
+            await archiveCurrent('promote', req.user.username) // se poate anula din «Finisare an»
             await Promise.all([Elev2.deleteMany(), ElevM1.deleteMany(), ElevM2.deleteMany()])
             await Elev.deleteMany()
             if (p.next.length) await Elev.insertMany(p.next, { ordered: false })
@@ -350,6 +352,7 @@ class authController {
     // începutul unui an școlar nou: șterge elevii și mediile ambelor semestre
     async ClearDB(req, res) {
         try {
+            await archiveCurrent('clear', req.user.username) // se poate anula din «Finisare an»
             await Promise.all([Elev.deleteMany(), Elev2.deleteMany(), ElevM1.deleteMany(), ElevM2.deleteMany()])
             return res.json({ message: 'Datele anului școlar au fost șterse.' })
         } catch (e) {
