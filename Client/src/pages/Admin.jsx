@@ -3,7 +3,7 @@ import { api, sem } from '../api';
 import { Empty, Modal, Segmented, Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import StudentForm from '../components/StudentForm.jsx';
-import { CLASSES, LABEL, SUBJECTS, fmt, overall, parseGrades, subjectsFor, tone } from '../subjects';
+import { CLASSES, LABEL, SUBJECTS, average, fmt, overall, parseGrades, subjectsFor, tone } from '../subjects';
 
 const PAGE = 40;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -27,6 +27,8 @@ export default function Admin({ user }) {
   const { toast, confirm } = useUI();
   const [semester, setSemester] = useState(() => localStorage.getItem('gc_sem') || '1');
   const [cls, setCls] = useState(() => localStorage.getItem('gc_cls') ?? '');
+  const [subj, setSubj] = useState(() => localStorage.getItem('gc_subj') || '');
+  const [sort, setSort] = useState(() => localStorage.getItem('gc_sort') || '');
   const [tab, setTab] = useState('elevi');
   const [q, setQ] = useState('');
   const query = useDebounced(q);
@@ -37,7 +39,14 @@ export default function Admin({ user }) {
   const [medBusy, setMedBusy] = useState(false);
   const semLabel = semester === '2' ? 'Semestrul II' : 'Semestrul I';
 
-  useEffect(() => { localStorage.setItem('gc_sem', semester); localStorage.setItem('gc_cls', cls); }, [semester, cls]);
+  useEffect(() => {
+    localStorage.setItem('gc_sem', semester); localStorage.setItem('gc_cls', cls);
+    localStorage.setItem('gc_subj', subj); localStorage.setItem('gc_sort', sort);
+  }, [semester, cls, subj, sort]);
+
+  // disciplinele disponibile: ale clasei alese sau toate
+  const subjOptions = useMemo(() => (cls === '' ? SUBJECTS.map(([k]) => k) : subjectsFor(cls)), [cls]);
+  useEffect(() => { if (subj && !subjOptions.includes(subj)) setSubj(''); }, [subj, subjOptions]);
 
   const load = useCallback(async () => {
     setData((d) => ({ ...d, loading: true, error: '' }));
@@ -51,10 +60,35 @@ export default function Admin({ user }) {
   }, [semester, cls, tab]);
   useEffect(() => { load(); setLimit(PAGE); }, [load]);
 
+  // media unui rând: la disciplina aleasă sau media generală
+  const rowAvg = useCallback((s) => {
+    if (tab === 'medii') { const v = subj ? s[subj] : s.Medie; return v && +v ? +v : null; }
+    return subj ? average(s[subj]) : overall(s, subjectsFor(s.Class, s));
+  }, [tab, subj]);
+
   const filtered = useMemo(() => {
     const nq = norm(query.trim());
-    return nq ? data.list.filter((s) => norm(`${s.Name} ${s.Surname} ${s.Surname} ${s.Name} ${s.IDNP}`).includes(nq)) : data.list;
-  }, [data.list, query]);
+    let list = nq ? data.list.filter((s) => norm(`${s.Name} ${s.Surname} ${s.Surname} ${s.Name} ${s.IDNP}`).includes(nq)) : data.list;
+    if (subj) list = list.filter((s) => subjectsFor(s.Class, s).includes(subj) || (s[subj] && +s[subj]));
+    if (sort === 'name') list = [...list].sort((a, b) => `${a.Name} ${a.Surname}`.localeCompare(`${b.Name} ${b.Surname}`, 'ro'));
+    else if (sort === 'desc' || sort === 'asc') {
+      const dir = sort === 'desc' ? -1 : 1;
+      list = [...list].sort((a, b) => {
+        const x = rowAvg(a), y = rowAvg(b);
+        if (x === null) return y === null ? 0 : 1; // fără medie la final
+        if (y === null) return -1;
+        return (x - y) * dir;
+      });
+    }
+    return list;
+  }, [data.list, query, subj, sort, rowAvg]);
+
+  // media grupului filtrat la disciplina aleasă
+  const subjAvg = useMemo(() => {
+    if (!subj) return null;
+    const v = filtered.map(rowAvg).filter((x) => x !== null);
+    return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null;
+  }, [subj, filtered, rowAvg]);
   const shown = filtered.slice(0, limit);
 
   const remove = async (s) => {
@@ -70,20 +104,21 @@ export default function Admin({ user }) {
     setMedBusy(false);
   };
   const exportCsv = () => {
-    const keys = SUBJECTS.map(([k]) => k);
-    const rows = [['IDNP', 'Nume', 'Prenume', 'Clasa', ...keys.map((k) => LABEL[k]), 'Media generală']];
-    for (const s of filtered) rows.push([s.IDNP, s.Name, s.Surname, s.Class, ...keys.map((k) => s[k] || ''), tab === 'medii' ? s.Medie : overall(s, subjectsFor(s.Class, s)) ?? '']);
-    download(`${tab === 'medii' ? 'medii' : 'note'}_sem${semester}${cls !== '' ? '_clasa' + cls : ''}.csv`, rows);
+    const keys = subj ? [subj] : SUBJECTS.map(([k]) => k);
+    const last = subj ? `Media ${LABEL[subj]}` : 'Media generală';
+    const rows = [['IDNP', 'Nume', 'Prenume', 'Clasa', ...keys.map((k) => LABEL[k]), last]];
+    for (const s of filtered) rows.push([s.IDNP, s.Name, s.Surname, s.Class, ...keys.map((k) => s[k] || ''), rowAvg(s) ?? '']);
+    download(`${tab === 'medii' ? 'medii' : 'note'}_sem${semester}${cls !== '' ? '_clasa' + cls : ''}${subj ? '_' + subj : ''}.csv`, rows);
   };
 
-  const medKeys = useMemo(() => SUBJECTS.map(([k]) => k).filter((k) => filtered.some((s) => s[k] && +s[k])), [filtered]);
+  const medKeys = useMemo(() => (subj ? [subj] : SUBJECTS.map(([k]) => k).filter((k) => filtered.some((s) => s[k] && +s[k]))), [filtered, subj]);
 
   return (
     <div className="page">
       <div className="page-h">
         <div>
           <h1>Administrare</h1>
-          <p className="muted small m0">Bun venit, {user.username}. Datele afișate: <b>{semLabel}</b>{cls !== '' ? `, clasa ${cls}` : ', toate clasele'}.</p>
+          <p className="muted small m0">Bun venit, {user.username}. Datele afișate: <b>{semLabel}</b>{cls !== '' ? `, clasa ${cls}` : ', toate clasele'}{subj ? <>, disciplina <b>{LABEL[subj]}</b></> : ''}.</p>
         </div>
         <button className="btn accent" onClick={() => setForm({ student: null })}>+ Adaugă elev</button>
       </div>
@@ -96,6 +131,21 @@ export default function Admin({ user }) {
             {CLASSES.map((c) => <option key={c} value={c}>Clasa {c}</option>)}
           </select>
         </label>
+        <label className="field inline"><span>Disciplina</span>
+          <select value={subj} onChange={(e) => setSubj(e.target.value)}>
+            <option value="">Toate disciplinele</option>
+            {subjOptions.map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
+          </select>
+        </label>
+        <label className="field inline"><span>Sortare</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="">Implicit</option>
+            <option value="name">Alfabetic</option>
+            <option value="desc">Media ↓ (cele mai mari)</option>
+            <option value="asc">Media ↑ (cele mai mici)</option>
+          </select>
+        </label>
+        {subj && <button className="btn sm" onClick={() => setSubj('')}>✕ Toate disciplinele</button>}
         <input type="search" className="grow" placeholder="Caută după nume sau IDNP…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Caută elev" />
       </div>
 
@@ -116,21 +166,26 @@ export default function Admin({ user }) {
           </Empty>
         ) : tab === 'elevi' ? (
           <>
-            <p className="muted small count">{filtered.length} elevi{filtered.length > shown.length ? ` · afișați ${shown.length}` : ''}</p>
+            <p className="muted small count">{filtered.length} elevi{filtered.length > shown.length ? ` · afișați ${shown.length}` : ''}{subj ? <> · media la {LABEL[subj]}: <span className={`pill ${tone(subjAvg)}`}>{fmt(subjAvg)}</span></> : ''}</p>
             <div className="tbl-wrap">
               <table className="tbl cards-mobile">
-                <thead><tr><th>Elev</th><th>Clasa</th><th>Note</th><th>Media generală</th><th><span className="sr">Acțiuni</span></th></tr></thead>
+                <thead><tr><th>Elev</th><th>Clasa</th><th>{subj ? `Note · ${LABEL[subj]}` : 'Note'}</th><th>{subj ? `Media · ${LABEL[subj]}` : 'Media generală'}</th><th><span className="sr">Acțiuni</span></th></tr></thead>
                 <tbody>
                   {shown.map((s) => {
                     const keys = subjectsFor(s.Class, s);
                     const n = keys.reduce((t, k) => t + parseGrades(s[k]).length, 0);
-                    const avg = overall(s, keys);
+                    const avg = rowAvg(s);
+                    const g = subj ? parseGrades(s[subj]) : null;
                     return (
                       <tr key={s.IDNP}>
                         <td data-label="Elev"><button className="link-btn" onClick={() => setView(s)}><b>{s.Name} {s.Surname}</b></button><div className="muted small">IDNP {s.IDNP}</div></td>
                         <td data-label="Clasa"><span className="badge">{s.Class}</span></td>
-                        <td data-label="Note">{n ? `${n} note` : <span className="muted">fără note</span>}</td>
-                        <td data-label="Media generală"><span className={`pill ${tone(avg)}`}>{fmt(avg)}</span></td>
+                        <td data-label={subj ? LABEL[subj] : 'Note'}>
+                          {subj
+                            ? (g.length ? <span className="grades">{g.map((x, i) => <span key={i} className={`grade ${tone(x)}`}>{fmt(x)}</span>)}</span> : <span className="muted">fără note</span>)
+                            : (n ? `${n} note` : <span className="muted">fără note</span>)}
+                        </td>
+                        <td data-label={subj ? 'Media' : 'Media generală'}><span className={`pill ${tone(avg)}`}>{fmt(avg)}</span></td>
                         <td className="actions">
                           <button className="btn sm" onClick={() => setView(s)}>Vezi</button>
                           <button className="btn sm primary" onClick={() => setForm({ student: s })}>Editează</button>
@@ -146,10 +201,10 @@ export default function Admin({ user }) {
           </>
         ) : (
           <>
-            <p className="muted small count">{filtered.length} elevi · mediile se recalculează din notele introduse</p>
+            <p className="muted small count">{filtered.length} elevi · mediile se recalculează din notele introduse{subj ? <> · media la {LABEL[subj]}: <span className={`pill ${tone(subjAvg)}`}>{fmt(subjAvg)}</span></> : ''}</p>
             <div className="tbl-wrap scroll-x">
               <table className="tbl med">
-                <thead><tr><th className="sticky">Elev</th><th>Cl.</th><th>Media</th>{medKeys.map((k) => <th key={k} title={LABEL[k]}>{LABEL[k]}</th>)}</tr></thead>
+                <thead><tr><th className="sticky">Elev</th><th>Cl.</th><th>{subj ? 'Media gen.' : 'Media'}</th>{medKeys.map((k) => <th key={k} title={LABEL[k]}>{LABEL[k]}</th>)}</tr></thead>
                 <tbody>
                   {shown.map((s) => (
                     <tr key={s.IDNP}>
