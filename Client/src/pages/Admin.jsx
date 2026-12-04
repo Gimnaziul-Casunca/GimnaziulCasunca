@@ -37,6 +37,7 @@ export default function Admin({ user }) {
   const [form, setForm] = useState(null); // { student } sau { student: null } pentru elev nou
   const [view, setView] = useState(null);
   const [medBusy, setMedBusy] = useState(false);
+  const [showFilters, setShowFilters] = useState(false); // pe telefon filtrele sunt pliate
   const semLabel = semester === '2' ? 'Semestrul II' : 'Semestrul I';
 
   useEffect(() => {
@@ -120,10 +121,15 @@ export default function Admin({ user }) {
           <h1>Administrare</h1>
           <p className="muted small m0">Bun venit, {user.username}. Datele afișate: <b>{semLabel}</b>{cls !== '' ? `, clasa ${cls}` : ', toate clasele'}{subj ? <>, disciplina <b>{LABEL[subj]}</b></> : ''}.</p>
         </div>
-        <button className="btn accent" onClick={() => setForm({ student: null })}>+ Adaugă elev</button>
+        <button className="btn accent hide-mobile" onClick={() => setForm({ student: null })}>+ Adaugă elev</button>
       </div>
 
-      <div className="toolbar card">
+      <div className={`toolbar card ${showFilters ? 'open' : ''}`}>
+        <button type="button" className="filters-toggle" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+          <span>⚙ Filtre</span>
+          <span className="filters-sum">{semester === '2' ? 'Sem. II' : 'Sem. I'} · {cls !== '' ? `Clasa ${cls}` : 'Toate clasele'}{subj ? ` · ${LABEL[subj]}` : ''}</span>
+          <span aria-hidden="true" className="chev">▾</span>
+        </button>
         <Segmented label="Semestrul" value={semester} onChange={setSemester} options={[['1', 'Sem. I'], ['2', 'Sem. II']]} />
         <label className="field inline"><span>Clasa</span>
           <select value={cls} onChange={(e) => setCls(e.target.value)}>
@@ -146,7 +152,7 @@ export default function Admin({ user }) {
           </select>
         </label>
         {subj && <button className="btn sm" onClick={() => setSubj('')}>✕ Toate disciplinele</button>}
-        <input type="search" className="grow" placeholder="Caută după nume sau IDNP…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Caută elev" />
+        <input type="search" className="grow always" placeholder="Caută după nume sau IDNP…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Caută elev" />
       </div>
 
       <div className="tabs" role="tablist">
@@ -220,6 +226,8 @@ export default function Admin({ user }) {
             {filtered.length > shown.length && <div className="more"><button className="btn" onClick={() => setLimit(limit + PAGE * 2)}>Arată mai mulți ({filtered.length - shown.length} rămași)</button></div>}
           </>
         )}
+
+      <button className="fab" onClick={() => setForm({ student: null })} aria-label="Adaugă elev">+</button>
 
       {form && <StudentForm student={form.student} semester={semester} defaultClass={cls} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} />}
       {view && (
