@@ -21,6 +21,7 @@ router.get('/elev2/:idnp', idnpLimit, controller.getElev2)
 
 // doar utilizatori autentificați
 router.get('/me', auth, controller.me)
+router.put('/me/password', auth, loginLimit, controller.changeOwnPassword)
 router.post('/newstud', auth, controller.addstudent)
 router.post('/newstud2', auth, controller.addstudent2)
 router.get('/newmed', auth, controller.addMed)

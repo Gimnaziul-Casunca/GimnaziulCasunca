@@ -161,6 +161,25 @@ class authController {
         return res.json({ username: req.user.username, roles: req.user.roles || [] })
     }
 
+    // utilizatorul autentificat își schimbă parola (cu verificarea parolei actuale)
+    async changeOwnPassword(req, res) {
+        try {
+            const current = String(req.body.current || '')
+            const password = String(req.body.password || '')
+            if (password.length < 6) return res.status(400).json({ message: 'Parola nouă trebuie să aibă minimum 6 caractere.' })
+            if (password === current) return res.status(400).json({ message: 'Parola nouă trebuie să fie diferită de cea actuală.' })
+            const user = (req.user.id && await User.findById(req.user.id).catch(() => null)) || await User.findOne({ username: req.user.username })
+            if (!user) return res.status(404).json({ message: 'Contul nu a fost găsit.' })
+            if (!bcrypt.compareSync(current, user.password)) return res.status(400).json({ message: 'Parola actuală este greșită.' })
+            user.password = bcrypt.hashSync(password, 10)
+            await user.save()
+            return res.json({ message: 'Parola a fost schimbată.' })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    }
+
     // ---------- conturi (doar administrator) ----------
     async listUsers(req, res) {
         try {
