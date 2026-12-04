@@ -28,3 +28,8 @@ npm run dev:client              # interfața pe http://localhost:5173 (trimite /
 | Oricine | consultă notele unui elev după IDNP |
 | Utilizator autentificat | adaugă / modifică / șterge elevi și note, calculează mediile |
 | Administrator (rol `ADMIN` sau contul `DirectorAdmin`) | în plus: an școlar nou (golirea datelor), creare utilizatori |
+
+## Protecție
+- Autentificare: max. **10 încercări / 15 min** pe IP (contorul se resetează după un login reușit).
+- Căutare după IDNP: max. **30 de căutări / 15 min** pe IP.
+- Contoarele se păstrează în MongoDB (colecția `ratelimits`, cu expirare automată), deci funcționează și pe Vercel.

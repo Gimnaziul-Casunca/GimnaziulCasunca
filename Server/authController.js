@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const { secret } = require('./config')
 const { SUBJECTS, average } = require('./subjects')
+const rateLimit = require('./Midleware/rateLimit')
 
 const generateAccessToken = (user) =>
     jwt.sign({ id: user._id, username: user.username, roles: user.roles }, secret, { expiresIn: '24h' })
@@ -147,6 +148,7 @@ class authController {
             if (!user || !bcrypt.compareSync(password, user.password)) {
                 return res.status(400).json({ message: 'Utilizator sau parolă greșită.' })
             }
+            await rateLimit.reset(req)
             return res.json({ token: generateAccessToken(user), username: user.username, roles: user.roles })
         } catch (e) {
             console.error(e)
