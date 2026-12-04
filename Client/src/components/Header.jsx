@@ -30,6 +30,7 @@ export default function Header({ user, onLogout }) {
         <nav className={`nav ${open ? 'open' : ''}`}>
           <NavLink to="/" end onClick={close}>Notele elevului</NavLink>
           {user && <NavLink to="/admin" onClick={close}>Administrare</NavLink>}
+          {isAdmin && <NavLink to="/utilizatori" onClick={close}>Utilizatori</NavLink>}
           {isAdmin && <NavLink to="/an-nou" onClick={close}>An școlar nou</NavLink>}
           {user
             ? <span className="nav-user"><span className="who">👤 {user.username}</span><button className="btn sm ghost" onClick={logout}>Ieșire</button></span>

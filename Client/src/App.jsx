@@ -5,6 +5,7 @@ import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Admin from './pages/Admin.jsx';
 import NewYear from './pages/NewYear.jsx';
+import Users from './pages/Users.jsx';
 import { session } from './api';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={user ? <Navigate to="/admin" replace /> : <Login onLogin={setUser} />} />
           <Route path="/admin" element={user ? <Admin user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/utilizatori" element={isAdmin ? <Users user={user} /> : <Navigate to={user ? '/admin' : '/login'} replace />} />
           <Route path="/an-nou" element={isAdmin ? <NewYear /> : <Navigate to={user ? '/admin' : '/login'} replace />} />
           {/* adresele vechi */}
           <Route path="/modify" element={<Navigate to="/admin" replace />} />

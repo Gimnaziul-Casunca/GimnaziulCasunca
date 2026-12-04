@@ -39,6 +39,9 @@ router.post('/copysem', auth, controller.copySemester)
 
 // doar administrator
 router.post('/registration', admin, controller.registration)
+router.get('/users', admin, controller.listUsers)
+router.delete('/users/:id', admin, controller.deleteUser)
+router.put('/users/:id/password', admin, controller.resetPassword)
 router.delete('/cleardata', admin, controller.ClearDB)
 
 module.exports = router
