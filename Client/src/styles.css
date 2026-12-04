@@ -344,3 +344,8 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 .step-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-size: .85rem; }
 .step.disabled { opacity: .55; }
 .skip-backup { margin-top: 12px; display: flex; }
+/* alegerea acțiunii la an nou (#16) */
+.choice { display: grid; gap: 8px; margin: 6px 0 14px; }
+.choice-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
+.choice-opt.on { border-color: var(--navy-2); background: var(--blue-bg); }
+.choice-opt input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--navy); flex: 0 0 auto; }
