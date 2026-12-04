@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, sem } from '../api';
+import { api } from '../api';
 import { Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import YearCard from '../components/YearCard.jsx';
@@ -20,13 +20,12 @@ export default function Home() {
     e?.preventDefault();
     if (!valid) return setState({ loading: false, year: null, error: 'IDNP trebuie să aibă exact 13 cifre.' });
     setState({ loading: true, year: null, error: '' });
-    const get = (n) => api('GET', `${sem(n, '/elev')}/${idnp}`).catch((err) => { if (err.status === 404) return null; throw err; });
     try {
-      const [s1, s2] = await Promise.all([get('1'), get('2')]);
-      if (!s1 && !s2) return setState({ loading: false, year: null, error: 'Nu am găsit niciun elev cu acest IDNP.' });
+      // ambele semestre într-o singură cerere
+      const { s1, s2 } = await api('GET', `/elevi/${idnp}`);
       setState({ loading: false, year: { s1, s2 }, error: '' });
     } catch (err) {
-      setState({ loading: false, year: null, error: err.message });
+      setState({ loading: false, year: null, error: err.status === 404 ? 'Nu am găsit niciun elev cu acest IDNP.' : err.message });
     }
   };
   // fișele pe semestre: dacă în Semestrul II sunt mai mult de o notă, Semestrul II apare primul

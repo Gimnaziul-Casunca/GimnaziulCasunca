@@ -365,6 +365,20 @@ Object.assign(c, {
     postElev: sem1.update, postElev2: sem2.update,
     deleteElev: sem1.remove, deleteElev2: sem2.remove,
     getElev: sem1.one, getElev2: sem2.one,
+    // pagina publică: elevul din ambele semestre într-o singură cerere (interogări în paralel)
+    async getElevBoth(req, res) {
+        try {
+            const IDNP = String(req.params.idnp || '').trim()
+            if (!validIdnp(IDNP)) return res.status(400).json({ message: 'IDNP trebuie să aibă exact 13 cifre.' })
+            const proj = { _id: 0, __v: 0 }
+            const [s1, s2] = await Promise.all([Elev.findOne({ IDNP }, proj).lean(), Elev2.findOne({ IDNP }, proj).lean()])
+            if (!s1 && !s2) return res.status(404).json({ message: 'Nu am găsit niciun elev cu acest IDNP.' })
+            return res.json({ s1, s2 })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    },
     getElevi: sem1.list, getElevi2: sem2.list,
     getClass: sem1.list, getClass2: sem2.list,
     getClassMed1: sem1.listMed, getClassMed2: sem2.listMed,

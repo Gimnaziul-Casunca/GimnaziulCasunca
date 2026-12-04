@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, sem } from '../api';
+import { api, listCache, sem } from '../api';
 import { Empty, Modal, Segmented, Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import StudentForm from '../components/StudentForm.jsx';
@@ -52,15 +52,22 @@ export default function Admin({ user }) {
   useEffect(() => { if (subj && !subjOptions.includes(subj)) setSubj(''); }, [subj, subjOptions]);
 
   const load = useCallback(async () => {
-    setData((d) => ({ ...d, loading: true, error: '' }));
+    const key = `${tab}|${semester}|${cls}`;
+    const cached = listCache.get(key);
+    // lista deja încărcată apare imediat; se actualizează în fundal (fără ecran gol)
+    if (cached) setData({ loading: false, refreshing: true, list: cached, error: '' });
+    else setData((d) => ({ ...d, loading: !d.list.length || d.key !== key, refreshing: true, error: '' }));
     try {
       const base = tab === 'medii' ? sem(semester, '/getclassmed') : sem(semester, '/getclass');
-      const list = await api('GET', `${base}?class=${encodeURIComponent(cls)}`);
-      setData({ loading: false, list: Array.isArray(list) ? list : [], error: '' });
+      const res = await api('GET', `${base}?class=${encodeURIComponent(cls)}`);
+      const list = Array.isArray(res) ? res : [];
+      listCache.set(key, list);
+      setData({ key, loading: false, refreshing: false, list, error: '' });
     } catch (e) {
-      setData({ loading: false, list: [], error: e.message });
+      setData((d) => (cached ? { ...d, refreshing: false } : { key, loading: false, refreshing: false, list: [], error: e.message }));
+      if (cached) toast(e.message, 'bad');
     }
-  }, [semester, cls, tab]);
+  }, [semester, cls, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); setLimit(PAGE); }, [load]);
 
   // media unui rând: la disciplina aleasă sau media generală
@@ -199,7 +206,7 @@ export default function Admin({ user }) {
           </Empty>
         ) : tab === 'elevi' ? (
           <>
-            <p className="muted small count">{filtered.length} elevi{filtered.length > shown.length ? ` · afișați ${shown.length}` : ''}{subj ? <> · media la {LABEL[subj]}: <span className={`pill ${tone(subjAvg)}`}>{fmt(subjAvg)}</span></> : ''}</p>
+            <p className="muted small count">{filtered.length} elevi{filtered.length > shown.length ? ` · afișați ${shown.length}` : ''}{data.refreshing ? ' · se actualizează…' : ''}{subj ? <> · media la {LABEL[subj]}: <span className={`pill ${tone(subjAvg)}`}>{fmt(subjAvg)}</span></> : ''}</p>
             <div className="tbl-wrap">
               <table className="tbl cards-mobile">
                 <thead><tr><th>Elev</th><th>Clasa</th><th>{subj ? `Note · ${LABEL[subj]}` : 'Note'}</th><th>{subj ? `Media · ${LABEL[subj]}` : 'Media generală'}</th><th><span className="sr">Acțiuni</span></th></tr></thead>

@@ -1,10 +1,13 @@
 // Apelurile către server (același domeniu: /api/...). Tokenul de autentificare se trimite automat.
 const KEY = 'gc_session';
 
+// listele din Administrare păstrate în memorie (se golesc la ieșirea din cont)
+export const listCache = new Map();
+
 export const session = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } },
   set(s) { localStorage.setItem(KEY, JSON.stringify(s)); },
-  clear() { localStorage.removeItem(KEY); localStorage.removeItem('token'); localStorage.removeItem('username'); },
+  clear() { localStorage.removeItem(KEY); localStorage.removeItem('token'); localStorage.removeItem('username'); listCache.clear(); },
 };
 
 export class ApiError extends Error {
