@@ -12,7 +12,7 @@ export default function Header({ user, onLogout }) {
     <header className="topbar">
       <div className="in">
         <Link to="/" className="brand" onClick={close}>
-          <img src="/logo.svg" alt="" width="38" height="38" />
+          <img src="/logo.png" alt="" width="38" height="38" />
           <span>Gimnaziul Cașunca<small>Note și medii</small></span>
         </Link>
         <button className="menu-btn" aria-label="Meniu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
