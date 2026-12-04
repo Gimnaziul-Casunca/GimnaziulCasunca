@@ -27,7 +27,7 @@ npm run dev:client              # interfața pe http://localhost:5173 (trimite /
 |---|---|
 | Oricine | consultă notele unui elev după IDNP |
 | Utilizator autentificat | adaugă / modifică / șterge elevi și note, calculează mediile |
-| Administrator (rol `ADMIN` sau contul `DirectorAdmin`) | în plus: an școlar nou (golirea datelor), creare utilizatori |
+| Administrator (rol `ADMIN` sau contul `DirectorAdmin`) | în plus: pagina **Utilizatori** (creare / ștergere conturi, parolă nouă), an școlar nou |
 
 ## Protecție
 - Autentificare: max. **10 încercări / 15 min** pe IP (contorul se resetează după un login reușit).

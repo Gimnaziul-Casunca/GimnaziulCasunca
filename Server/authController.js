@@ -131,8 +131,9 @@ class authController {
             const password = String(req.body.password || '')
             if (!username || password.length < 6) return res.status(400).json({ message: 'Utilizator obligatoriu și parolă de min. 6 caractere.' })
             if (await User.findOne({ username })) return res.status(409).json({ message: 'Există deja un utilizator cu acest nume.' })
-            const userRole = (await Role.findOne({ value: 'USER' })) || { value: 'USER' }
-            await new User({ username, password: bcrypt.hashSync(password, 10), roles: [userRole.value] }).save()
+            if (!/^[w.-]{3,30}$/.test(username)) return res.status(400).json({ message: 'Utilizatorul: 3–30 caractere (litere, cifre, . _ -).' })
+            const role = req.body.role === 'ADMIN' ? 'ADMIN' : ((await Role.findOne({ value: 'USER' })) || { value: 'USER' }).value
+            await new User({ username, password: bcrypt.hashSync(password, 10), roles: [role] }).save()
             return res.status(201).json({ message: 'Utilizatorul a fost creat.' })
         } catch (e) {
             console.error(e)
@@ -158,6 +159,52 @@ class authController {
 
     async me(req, res) {
         return res.json({ username: req.user.username, roles: req.user.roles || [] })
+    }
+
+    // ---------- conturi (doar administrator) ----------
+    async listUsers(req, res) {
+        try {
+            const users = await User.find({}, { password: 0, __v: 0 }).sort({ username: 1 }).lean()
+            return res.json(users.map((u) => ({ id: String(u._id), username: u.username, roles: u.roles || [] })))
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    }
+
+    async deleteUser(req, res) {
+        try {
+            const user = await User.findById(req.params.id).catch(() => null)
+            if (!user) return res.status(404).json({ message: 'Utilizatorul nu a fost găsit.' })
+            if (String(user._id) === String(req.user.id) || user.username === req.user.username) {
+                return res.status(400).json({ message: 'Nu vă puteți șterge propriul cont.' })
+            }
+            const isAdmin = (u) => (u.roles || []).includes('ADMIN') || u.username === 'DirectorAdmin'
+            if (isAdmin(user)) {
+                const admins = (await User.find({}, { username: 1, roles: 1 }).lean()).filter(isAdmin)
+                if (admins.length <= 1) return res.status(400).json({ message: 'Nu se poate șterge ultimul administrator.' })
+            }
+            await User.deleteOne({ _id: user._id })
+            return res.json({ message: `Contul „${user.username}” a fost șters.` })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    }
+
+    async resetPassword(req, res) {
+        try {
+            const password = String(req.body.password || '')
+            if (password.length < 6) return res.status(400).json({ message: 'Parola trebuie să aibă minimum 6 caractere.' })
+            const user = await User.findById(req.params.id).catch(() => null)
+            if (!user) return res.status(404).json({ message: 'Utilizatorul nu a fost găsit.' })
+            user.password = bcrypt.hashSync(password, 10)
+            await user.save()
+            return res.json({ message: `Parola pentru „${user.username}” a fost schimbată.` })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
     }
 
     // începutul semestrului II: copiază elevii din semestrul I (fără note); cei existenți nu se dublează
