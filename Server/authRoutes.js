@@ -3,14 +3,21 @@ const router = new Router()
 const controller = require('./authController')
 const auth = require('./Midleware/authMidleware')
 const role = require('./Midleware/roleMidleware')
+const rateLimit = require('./Midleware/rateLimit')
+
+const MIN15 = 15 * 60 * 1000
+// max. 10 încercări de autentificare / 15 min pe IP (contorul se resetează după login reușit)
+const loginLimit = rateLimit({ name: 'login', max: 10, windowMs: MIN15, message: 'Prea multe încercări de autentificare.' })
+// max. 30 de căutări după IDNP / 15 min pe IP (împiedică ghicirea IDNP-urilor)
+const idnpLimit = rateLimit({ name: 'idnp', max: 30, windowMs: MIN15, message: 'Prea multe căutări.' })
 
 // doar administratorul (rol ADMIN sau contul DirectorAdmin)
 const admin = role(['ADMIN'], ['DirectorAdmin'])
 
 // public: autentificare și consultarea notelor unui elev după IDNP
-router.post('/login', controller.login)
-router.get('/elev/:idnp', controller.getElev)
-router.get('/elev2/:idnp', controller.getElev2)
+router.post('/login', loginLimit, controller.login)
+router.get('/elev/:idnp', idnpLimit, controller.getElev)
+router.get('/elev2/:idnp', idnpLimit, controller.getElev2)
 
 // doar utilizatori autentificați
 router.get('/me', auth, controller.me)
