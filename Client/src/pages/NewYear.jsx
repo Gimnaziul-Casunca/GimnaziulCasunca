@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, listCache } from '../api';
 import { useUI } from '../components/ui.jsx';
 
-const WORD = 'FINISARE';
+const WORD = 'xiaomi14t';
+const wordOk = (t) => t.trim().toLowerCase() === WORD; // fără diferență între litere mari și mici (telefonul pune automat majusculă)
 const KIND = { finish: 'Finisare an', restore: 'Înainte de restaurare / anulare', clear: 'Înainte de ștergerea tuturor elevilor', promote: 'Înainte de trecerea în clasa următoare' };
 const dt = (d) => new Date(d).toLocaleString('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -119,9 +120,9 @@ export default function NewYear() {
         )}
         <label className="check small mb"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> Am înțeles: notele se șterg definitiv și elevii trec în clasa următoare</label>
         <label className="field"><span>Pentru confirmare scrieți <b>{WORD}</b></span>
-          <input value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoComplete="off" disabled={!agree} />
+          <input value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={!agree} />
         </label>
-        <button className="btn danger-solid block lg" disabled={!agree || text !== WORD || !!busy || !p?.total} onClick={finish}>
+        <button className="btn danger-solid block lg" disabled={!agree || !wordOk(text) || !!busy || !p?.total} onClick={finish}>
           {busy === 'finish' ? 'Se finisează…' : '🎓 Finisează anul școlar'}
         </button>
         {p && !p.total && <p className="muted small m0">Nu există elevi: nu e nimic de finisat.</p>}
