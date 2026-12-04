@@ -269,6 +269,37 @@ class authController {
         }
     }
 
+    // Import în masă (din CSV, prelucrat în browser): adaugă elevii noi, cei existenți sunt raportați
+    async importStudents(req, res) {
+        try {
+            const Model = String(req.body.semester) === '2' ? Elev2 : Elev
+            const rows = Array.isArray(req.body.rows) ? req.body.rows : []
+            if (!rows.length) return res.status(400).json({ message: 'Fișierul nu conține elevi.' })
+            if (rows.length > 2000) return res.status(400).json({ message: 'Maximum 2000 de elevi într-un import.' })
+            const errors = []
+            const valid = []
+            const seen = new Set()
+            rows.forEach((r, i) => {
+                const IDNP = String(r.IDNP || '').trim()
+                const data = studentFields(r)
+                let why = ''
+                if (!validIdnp(IDNP)) why = 'IDNP invalid (13 cifre)'
+                else if (!data.Name || !data.Surname) why = 'lipsește numele sau prenumele'
+                else if (!(data.Class >= 0 && data.Class <= 12)) why = 'clasă invalidă'
+                else if (seen.has(IDNP)) why = 'IDNP repetat în fișier'
+                if (why) errors.push({ row: i + 1, IDNP, reason: why })
+                else { seen.add(IDNP); valid.push({ IDNP, ...data }) }
+            })
+            const existing = new Set((await Model.find({ IDNP: { $in: valid.map((v) => v.IDNP) } }, { IDNP: 1 }).lean()).map((x) => x.IDNP))
+            const toAdd = valid.filter((v) => !existing.has(v.IDNP))
+            if (toAdd.length) await Model.insertMany(toAdd, { ordered: false })
+            return res.json({ added: toAdd.length, existing: valid.length - toAdd.length, errors })
+        } catch (e) {
+            console.error('Import:', e)
+            return res.status(500).json({ message: 'Eroare de server la import.' })
+        }
+    }
+
     // Trecerea în clasa următoare. Sursa: elevii din semestrul II (sau din semestrul I dacă II e gol).
     // Clasa crește cu 1, notele și mediile se golesc, absolvenții (clasa a 9-a) sunt scoși.
     async promotionSource() {

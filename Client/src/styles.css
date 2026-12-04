@@ -349,3 +349,11 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 .choice-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
 .choice-opt.on { border-color: var(--navy-2); background: var(--blue-bg); }
 .choice-opt input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--navy); flex: 0 0 auto; }
+
+/* import elevi (#17) */
+.import-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 14px; }
+.import-pick label.btn { cursor: pointer; }
+.import-errors { max-height: 140px; overflow: auto; margin: 0 0 12px; padding: 8px 12px 8px 28px; background: var(--red-bg, #fdecec); border-radius: 10px; color: #8a1c1c; }
+.bad-t { color: #b42318; }
+.import-preview { max-height: 300px; overflow: auto; }
+.import-preview .tbl { font-size: .9rem; }

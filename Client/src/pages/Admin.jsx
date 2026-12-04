@@ -3,6 +3,7 @@ import { api, sem } from '../api';
 import { Empty, Modal, Segmented, Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import StudentForm from '../components/StudentForm.jsx';
+import ImportModal from '../components/ImportModal.jsx';
 import { CLASSES, LABEL, SUBJECTS, average, fmt, overall, parseGrades, subjectsFor, tone } from '../subjects';
 
 const PAGE = 40;
@@ -99,6 +100,7 @@ export default function Admin({ user }) {
     catch (e) { toast(e.message, 'bad'); }
   };
   const [copyBusy, setCopyBusy] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const copyFromSem1 = async () => {
     const ok = await confirm({
       title: 'Copiază elevii din Semestrul I',
@@ -177,6 +179,7 @@ export default function Admin({ user }) {
         <button role="tab" aria-selected={tab === 'medii'} className={tab === 'medii' ? 'on' : ''} onClick={() => setTab('medii')}>Medii</button>
         <span className="grow" />
         {tab === 'elevi' && semester === '2' && <button className="btn sm" onClick={copyFromSem1} disabled={copyBusy}>{copyBusy ? 'Se copiază…' : '⇢ Copiază elevii din Sem. I'}</button>}
+        {tab === 'elevi' && <button className="btn sm" onClick={() => setShowImport(true)}>⬆ Import CSV</button>}
         {tab === 'medii' && <button className="btn sm primary" onClick={recompute} disabled={medBusy}>{medBusy ? 'Se calculează…' : '↻ Recalculează mediile'}</button>}
         <button className="btn sm" onClick={exportCsv} disabled={!filtered.length}>⬇ Export CSV</button>
       </div>
@@ -189,6 +192,7 @@ export default function Admin({ user }) {
                 : <><p>Adăugați primul elev în {semLabel}{cls !== '' ? `, clasa ${cls}` : ''}{semester === '2' ? ' sau copiați elevii din Semestrul I' : ''}.</p>
                   <div className="row" style={{ justifyContent: 'center' }}>
                     {semester === '2' && <button className="btn primary" onClick={copyFromSem1} disabled={copyBusy}>{copyBusy ? 'Se copiază…' : '⇢ Copiază elevii din Semestrul I'}</button>}
+                    <button className="btn" onClick={() => setShowImport(true)}>⬆ Import din CSV / Excel</button>
                     <button className="btn accent" onClick={() => setForm({ student: null })}>+ Adaugă elev</button>
                   </div></>}
           </Empty>
@@ -249,6 +253,7 @@ export default function Admin({ user }) {
           </>
         )}
 
+      {showImport && <ImportModal semester={semester} onClose={() => setShowImport(false)} onDone={load} />}
       <button className="fab" onClick={() => setForm({ student: null })} aria-label="Adaugă elev">+</button>
 
       {form && <StudentForm student={form.student} semester={semester} defaultClass={cls} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} />}
