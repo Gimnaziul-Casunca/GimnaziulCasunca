@@ -24,7 +24,7 @@ export default function StudentCard({ student, semLabel }) {
           return (
             <li key={k}>
               <span className="sub-name">{LABEL[k]}</span>
-              <span className="grades">{g.length ? g.map((n, i) => <span key={i} className={`grade ${tone(n)}`}>{fmt(n)}</span>) : <span className="muted small">fără note</span>}</span>
+              <span className="grades">{g.length ? g.map((n, i) => <React.Fragment key={i}>{i > 0 && <span className="sep">,</span>}<span className={`grade ${tone(n)}`}>{fmt(n)}</span></React.Fragment>) : <span className="muted small">fără note</span>}</span>
               <span className={`avg ${tone(a)}`}>{fmt(a)}</span>
             </li>
           );
