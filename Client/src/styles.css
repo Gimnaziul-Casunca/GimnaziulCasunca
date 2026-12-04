@@ -357,3 +357,12 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 .bad-t { color: #b42318; }
 .import-preview { max-height: 300px; overflow: auto; }
 .import-preview .tbl { font-size: .9rem; }
+
+/* situația anuală pe pagina publică (#18) */
+.year-tbl { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.year-tbl th, .year-tbl td { padding: 9px 6px; border-bottom: 1px solid var(--line); text-align: center; }
+.year-tbl th:first-child, .year-tbl td:first-child { text-align: left; }
+.year-tbl thead th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+.year-tbl tfoot th, .year-tbl tfoot td { border-bottom: 0; border-top: 2px solid var(--line); }
+.year-tbl .avg.strong { font-weight: 800; }
+@media (max-width: 640px) { .year-tbl th, .year-tbl td { padding: 8px 3px; font-size: .9rem; } }
