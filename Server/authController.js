@@ -269,6 +269,20 @@ class authController {
         }
     }
 
+    // un elev din ambele semestre (pentru fereastra «Editează»): { s1, s2 }, null unde lipsește
+    async studentBoth(req, res) {
+        try {
+            const IDNP = String(req.params.idnp || '').trim()
+            if (!validIdnp(IDNP)) return res.status(400).json({ message: 'IDNP trebuie să aibă exact 13 cifre.' })
+            const [s1, s2] = await Promise.all([Elev.findOne({ IDNP }).lean(), Elev2.findOne({ IDNP }).lean()])
+            if (!s1 && !s2) return res.status(404).json({ message: 'Elevul nu a fost găsit.' })
+            return res.json({ s1, s2 })
+        } catch (e) {
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare de server.' })
+        }
+    }
+
     // Import în masă (din CSV, prelucrat în browser): adaugă elevii noi, cei existenți sunt raportați
     async importStudents(req, res) {
         try {

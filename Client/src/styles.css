@@ -385,3 +385,7 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
   .print-sheet .grade, .print-sheet .avg, .print-sheet .big-avg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-print, .fab, .toast-wrap { display: none !important; }
 }
+
+/* comutator semestru în fereastra «Editează» (#33) */
+.sem-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 10px; padding: 10px 12px; background: var(--blue-bg); border-radius: 12px; }
+.sem-switch .seg { flex: 1 1 260px; }
