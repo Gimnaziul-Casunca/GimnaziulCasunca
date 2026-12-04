@@ -20,7 +20,7 @@ export default function Login({ onLogin }) {
   return (
     <div className="center-page">
       <form className="card login" onSubmit={submit}>
-        <img src="/logo.svg" alt="" width="64" height="64" className="login-logo" />
+        <img src="/logo.png" alt="" width="64" height="64" className="login-logo" />
         <h1>Autentificare</h1>
         <p className="muted small">Pentru profesori și administrația școlii.</p>
         {error && <div className="alert bad" role="alert">{error}</div>}
