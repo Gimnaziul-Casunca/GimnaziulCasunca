@@ -1,0 +1,14 @@
+// Disciplinele (câmpurile de note) ale unui elev. Notele se păstrează ca text, ex. "9 8 10".
+// Același șir este folosit de modele, de controller și de calculul mediilor.
+const SUBJECTS = ['Romana', 'Engleza', 'Rusa', 'Mate', 'Istoria', 'Geografia', 'MSV', 'Optional',
+  'Info', 'Chimia', 'Fizica', 'Biologia', 'Stiinte', 'Muzica', 'Plastica', 'Tehnologica', 'EdFizica'];
+
+// media notelor dintr-un text ("9 8 10" -> 9); 0 dacă nu sunt note
+function average(str) {
+  const nums = String(str || '').match(/\d+(?:[.,]\d+)?/g);
+  if (!nums) return 0;
+  const sum = nums.reduce((s, n) => s + parseFloat(n.replace(',', '.')), 0);
+  return Math.round((sum / nums.length) * 100) / 100;
+}
+
+module.exports = { SUBJECTS, average };

@@ -1,598 +1,184 @@
 const User = require('./models/User')
-const Curent = require('./models/Curent')
 const Role = require('./models/Role')
 const Elev = require('./models/Elev')
 const Elev2 = require('./models/Elev2')
 const ElevM1 = require('./models/ElevMed1')
 const ElevM2 = require('./models/ElevMed2')
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const { validationResult } = require('express-validator')
-const {secret} = require("./config")
+const bcrypt = require('bcryptjs')
+const jwt = require('jsonwebtoken')
+const { secret } = require('./config')
+const { SUBJECTS, average } = require('./subjects')
 
-const generateAccessToken = (id, roles) => {
-    const payload = {
-        id,
-        roles
+const generateAccessToken = (user) =>
+    jwt.sign({ id: user._id, username: user.username, roles: user.roles }, secret, { expiresIn: '24h' })
+
+// datele elevului din corpul cererii: doar câmpurile cunoscute, curățate
+function studentFields(body) {
+    const out = {}
+    if (body.Name !== undefined) out.Name = String(body.Name).trim().slice(0, 60)
+    if (body.Surname !== undefined) out.Surname = String(body.Surname).trim().slice(0, 60)
+    if (body.Class !== undefined && body.Class !== '') out.Class = parseInt(body.Class, 10)
+    for (const s of SUBJECTS) if (body[s] !== undefined) out[s] = String(body[s] ?? '').trim().slice(0, 300)
+    return out
+}
+const validIdnp = (v) => /^\d{13}$/.test(String(v || '').trim())
+const sortStudents = (list) => list.sort((a, b) => (a.Class - b.Class) || `${a.Name} ${a.Surname}`.localeCompare(`${b.Name} ${b.Surname}`, 'ro'))
+
+// Operațiile pe elevi sunt aceleași pentru semestrul 1 și 2; diferă doar colecțiile.
+function semester(Model, MedModel) {
+    return {
+        async add(req, res) {
+            try {
+                const IDNP = String(req.body.IDNP || '').trim()
+                if (!validIdnp(IDNP)) return res.status(400).json({ message: 'IDNP trebuie să aibă exact 13 cifre.' })
+                const data = studentFields(req.body)
+                if (!data.Name || !data.Surname) return res.status(400).json({ message: 'Numele și prenumele sunt obligatorii.' })
+                if (!(data.Class >= 0 && data.Class <= 12)) return res.status(400).json({ message: 'Clasa trebuie să fie un număr între 0 și 12.' })
+                if (await Model.findOne({ IDNP })) return res.status(409).json({ message: `Elevul cu IDNP ${IDNP} există deja.` })
+                const student = await new Model({ IDNP, ...data }).save()
+                return res.status(201).json(student)
+            } catch (e) {
+                console.error('Adăugare elev:', e)
+                return res.status(500).json({ message: 'Eroare de server la adăugare.' })
+            }
+        },
+        async update(req, res) {
+            try {
+                const data = studentFields(req.body)
+                if (data.Class !== undefined && !(data.Class >= 0 && data.Class <= 12)) return res.status(400).json({ message: 'Clasa trebuie să fie un număr între 0 și 12.' })
+                const student = await Model.findOneAndUpdate({ IDNP: req.params.idnp }, { $set: data }, { new: true, runValidators: true })
+                if (!student) return res.status(404).json({ message: 'Elevul nu a fost găsit.' })
+                return res.json(student)
+            } catch (e) {
+                console.error('Modificare elev:', e)
+                return res.status(500).json({ message: 'Eroare de server la modificare.' })
+            }
+        },
+        async remove(req, res) {
+            try {
+                const r = await Model.deleteOne({ IDNP: req.params.idnp })
+                if (!r.deletedCount) return res.status(404).json({ message: 'Elevul nu a fost găsit.' })
+                await MedModel.deleteOne({ IDNP: req.params.idnp })
+                return res.json({ message: 'Elevul a fost șters.' })
+            } catch (e) {
+                console.error('Ștergere elev:', e)
+                return res.status(500).json({ message: 'Eroare de server la ștergere.' })
+            }
+        },
+        async one(req, res) {
+            try {
+                const student = await Model.findOne({ IDNP: String(req.params.idnp).trim() }).lean()
+                if (!student) return res.status(404).json({ message: 'Elevul nu a fost găsit.' })
+                return res.json(student)
+            } catch (e) {
+                console.error(e)
+                return res.status(500).json({ message: 'Eroare de server.' })
+            }
+        },
+        // toți elevii sau doar o clasă (?class=5); listă goală în loc de 404
+        async list(req, res) {
+            try {
+                const q = req.query.class !== undefined && req.query.class !== '' ? { Class: parseInt(req.query.class, 10) } : {}
+                return res.json(sortStudents(await Model.find(q).lean()))
+            } catch (e) {
+                console.error(e)
+                return res.status(500).json({ message: 'Eroare de server.' })
+            }
+        },
+        async listMed(req, res) {
+            try {
+                const q = req.query.class !== undefined && req.query.class !== '' ? { Class: parseInt(req.query.class, 10) } : {}
+                return res.json(sortStudents(await MedModel.find(q).lean()))
+            } catch (e) {
+                console.error(e)
+                return res.status(500).json({ message: 'Eroare de server.' })
+            }
+        },
+        // recalculează mediile tuturor elevilor semestrului (o singură operație bulk)
+        async computeMed(req, res) {
+            try {
+                const students = await Model.find().lean()
+                if (!students.length) return res.json({ updated: 0 })
+                const ops = students.map((s) => {
+                    const doc = { Name: s.Name, Surname: s.Surname, Class: s.Class }
+                    const avgs = []
+                    for (const sub of SUBJECTS) {
+                        const a = average(s[sub])
+                        doc[sub] = a ? String(a) : ''
+                        if (a) avgs.push(a)
+                    }
+                    doc.Medie = avgs.length ? String(Math.round(avgs.reduce((x, y) => x + y, 0) / avgs.length * 100) / 100) : ''
+                    return { updateOne: { filter: { IDNP: s.IDNP }, update: { $set: doc }, upsert: true } }
+                })
+                await MedModel.bulkWrite(ops)
+                await MedModel.deleteMany({ IDNP: { $nin: students.map((s) => s.IDNP) } })
+                return res.json({ updated: ops.length })
+            } catch (e) {
+                console.error('Calcul medii:', e)
+                return res.status(500).json({ message: 'Eroare de server la calculul mediilor.' })
+            }
+        },
     }
-    return jwt.sign(payload, secret, {expiresIn: "24h"} )
-} 
+}
+const sem1 = semester(Elev, ElevM1)
+const sem2 = semester(Elev2, ElevM2)
 
-class authController{
-    async registration(req, res){ 
+class authController {
+    async registration(req, res) {
         try {
-            const errors = validationResult(req)
-            if (!errors.isEmpty()) {
-                return res.status(400).json({message: "Registration error", errors})
-            }
-            const {username, password} = req.body
-            const candidate = await User.findOne({username})
-            if (candidate) { 
-                return res.status(400).json({message: "A user with the same name already exists"})
-            }
-            const hashPassword = bcrypt.hashSync(password, 7);
-            const userRole = await Role.findOne({value: "USER"})
-            const user = new User({username, password: hashPassword, roles: [userRole.value]})
-            await user.save()
-            return res.json({message: "User successfully registered !!!"})
+            const username = String(req.body.username || '').trim()
+            const password = String(req.body.password || '')
+            if (!username || password.length < 6) return res.status(400).json({ message: 'Utilizator obligatoriu și parolă de min. 6 caractere.' })
+            if (await User.findOne({ username })) return res.status(409).json({ message: 'Există deja un utilizator cu acest nume.' })
+            const userRole = (await Role.findOne({ value: 'USER' })) || { value: 'USER' }
+            await new User({ username, password: bcrypt.hashSync(password, 10), roles: [userRole.value] }).save()
+            return res.status(201).json({ message: 'Utilizatorul a fost creat.' })
         } catch (e) {
-            console.log(e)
-            res.status(404).json({message: 'Reg eror'})
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare la înregistrare.' })
         }
-
     }
-    
-    async login(req, res){
+
+    async login(req, res) {
         try {
-          //delet user at previeus sesion
-            await Curent.deleteMany();
-            const {username, password} = req.body
-            const hashPassword = bcrypt.hashSync(password, 7);
-            const userRole = await Role.findOne({value: "USER"})
-            const userC = new Curent({username, password: hashPassword, roles: [userRole.value]})
-            await userC.save()
-            const user = await User.findOne({username})
-            if (!user) {
-                return res.status(400).json({message: `User ${username} not found`})
+            const username = String(req.body.username || '').trim()
+            const password = String(req.body.password || '')
+            const user = username && await User.findOne({ username })
+            if (!user || !bcrypt.compareSync(password, user.password)) {
+                return res.status(400).json({ message: 'Utilizator sau parolă greșită.' })
             }
-            const validPassword = bcrypt.compareSync(password, user.password)
-            if (!validPassword) {
-                return res.status(400).json({message: `Wrong password entered`})
-            }
-            const token = generateAccessToken(user._id, user.roles)
-            return res.json({token})
+            return res.json({ token: generateAccessToken(user), username: user.username, roles: user.roles })
         } catch (e) {
-            console.log(e)
-            res.status(404).json({message: 'Login eror'})
-
+            console.error(e)
+            return res.status(500).json({ message: 'Eroare la autentificare.' })
         }
     }
 
-    async getUsers(req, res){
-      try {
-            const users = await Curent.findOne()
-            res.json(users)
-            res.json("server user")
-        } catch (e) {
-            console.log(e)
-        }
+    async me(req, res) {
+        return res.json({ username: req.user.username, roles: req.user.roles || [] })
     }
 
-
-    async getCurent (req, res)  {
-      try {
-        const { username: selectedClass } = req.query;
-        let query = {};
-      
-        if (selectedClass) {
-          query.Class = selectedClass;
-        }
-      
-        // Assuming you have a data source or database
-        // Retrieve the students based on the selected class
-        const students = await Curent.find(query);
-
-        if (students.length > 0) {
-          res.status(200).json(students); // Return the students data as JSON response
-        } else {
-          res.status(404).json({ message: 'No students found' });
-        }
-      } catch (error) {
-        console.error('Error retrieving user:', error);
-        res.status(500).json({ message: 'Failed to retrieve user' });
-      }
-    };
-
-    
-
-    async ClearDB (req, res) {
-      
-      try {
-     
-        await Elev.deleteMany();
-        await Elev2.deleteMany();
-        await ElevM1.deleteMany();
-        await ElevM2.deleteMany();
-    
-        res.json({ message: 'Database cleared successfully' });
-      } catch (error) {
-        console.error('Error clearing database:', error);
-        res.status(500).json({ error: 'Server error' });
-      }
-    };
-    
-
-    //   ------------------------------------------------------------
-   async addstudent (req, res) {
-    try {
-        const {IDNP, Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional } = req.body;
-                  const existingStudent = await Elev.findOne({IDNP});
-                  if (existingStudent) {
-                    return res.status(400).json({ error: 'Student '+`${Name+' '+Surname}` +' with idnp '+ `${IDNP}` + ' already exists '  });
-                  }
-                  const student = new Elev({IDNP, Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional});
-                  await student.save();
-                  return res.json({message: "Elev succes aded !!!"})
-    }catch (error) {
-        console.error('Error adding student:', error);
-    }
-  };
- 
-
-  async addMed(req, res) {
-   
-    async function GetMedia(str) {
-      if (!str) {
-        return 0; // Return 0 if the string is undefined or empty
-      }
-      var numberPattern = /\d+/g; // Regular expression to match one or more digits
-      var numbers = str.match(numberPattern); // Extract all numbers from the string
-      var sum = 0;
-      if (numbers) {
-        for (var i = 0; i < numbers.length; i++) {
-          sum += parseInt(numbers[i]); // Convert each number to an integer and add to the sum
-        }
-        sum /= i;
-      }
-    
-      return sum;
-    }
-    
-    try {
-      const oldStudents = await Elev.find(); // Get all students from the old database
-      
-      if (!oldStudents || oldStudents.length === 0) {
-        return res.status(404).json({ message: 'No students found in the old database' });
-      }
-  
-      for (const oldStudent of oldStudents) {
-        const existingStudent = await ElevM1.findOne({ IDNP: oldStudent.IDNP }); // Check if student already exists in the new database
-
-      if (existingStudent) {
-        existingStudent.Name = oldStudent.Name;
-        existingStudent.Surname = oldStudent.Surname;
-        existingStudent.Class = oldStudent.Class;
-        existingStudent.Romana = await GetMedia(oldStudent.Romana);
-        existingStudent.Mate = await GetMedia(oldStudent.Mate);
-        existingStudent.Info = await GetMedia(oldStudent.Info);
-        existingStudent.Istoria = await GetMedia(oldStudent.Istoria);
-        existingStudent.Geografia = await GetMedia(oldStudent.Geografia);
-        existingStudent.Chimia = await GetMedia(oldStudent.Chimia);
-        existingStudent.Fizica = await GetMedia(oldStudent.Fizica);
-        existingStudent.Ed_Fiz = await GetMedia(oldStudent.Ed_Fiz);
-        existingStudent.Stiinte = await GetMedia(oldStudent.Stiinte);
-        existingStudent.Engleza = await GetMedia(oldStudent.Engleza);
-        existingStudent.Biologia = await GetMedia(oldStudent.Biologia);
-        existingStudent.Rusa = await GetMedia(oldStudent.Rusa);
-        existingStudent.Optional = await GetMedia(oldStudent.Optional);
-
-        await existingStudent.save();
-        console.log(`Student with IDNP ${oldStudent.IDNP} updated in the new database.`);
-
-      }else{
-        const romanaMedia = await GetMedia(oldStudent.Romana);
-        const mateMedia = await GetMedia(oldStudent.Mate);
-        const infoMedia = await GetMedia(oldStudent.Info);
-        const istoriaMedia = await GetMedia(oldStudent.Istoria);
-        const geografiaMedia = await GetMedia(oldStudent.Geografia);
-        const chimiaMedia = await GetMedia(oldStudent.Chimia);
-        const fizicaMedia = await GetMedia(oldStudent.Fizica);
-        const edFizMedia = await GetMedia(oldStudent.Ed_Fiz);
-        const francezaMedia = await GetMedia(oldStudent.Stiinte);
-        const englezaMedia = await GetMedia(oldStudent.Engleza);
-        const biologiaMedia = await GetMedia(oldStudent.Biologia);
-        const rusaMedia = await GetMedia(oldStudent.Rusa);
-        const OptMedia = await GetMedia(oldStudent.Optional);
-
-        const newElev = new ElevM1({
-          IDNP: oldStudent.IDNP,
-          Name: oldStudent.Name,
-          Surname: oldStudent.Surname,
-          Class: oldStudent.Class,
-          Romana: romanaMedia,
-          Mate: mateMedia,
-          Info: infoMedia,
-          Istoria: istoriaMedia,
-          Geografia: geografiaMedia,
-          Chimia: chimiaMedia,
-          Fizica: fizicaMedia,
-          Ed_Fiz: edFizMedia,
-          Stiinte: francezaMedia,
-          Engleza: englezaMedia,
-          Biologia: biologiaMedia,
-          Rusa: rusaMedia,
-          Optional: OptMedia
-        });
-
-        await newElev.save();
-        console.log(`Student with IDNP ${oldStudent.IDNP} added to the new database.`);
-        }
-      }
-      return res.json({ message: "Students successfully copied to the new database!" });
-    } catch (error) {
-      console.error('Error copying students:', error);
-      return res.status(500).json({ message: 'Server error' });
-    }
-  };
- 
-  async postElev(req, res) {
-    try {
-      const { idnp } = req.params;
-      const { Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional } = req.body;
-  
-      const existingStudent = await Elev.findOne({ IDNP: idnp });
-  
-      if (!existingStudent) {
-        return res.status(404).json({ message: 'Student not found' });
-      }
-  
-      existingStudent.Name = Name;
-      existingStudent.Surname = Surname;
-      existingStudent.Class = Class;
-      existingStudent.Romana = Romana;
-      existingStudent.Mate = Mate;
-      existingStudent.Info = Info;
-      existingStudent.Istoria = Istoria;
-      existingStudent.Geografia = Geografia;
-      existingStudent.Chimia = Chimia;
-      existingStudent.Fizica = Fizica;
-      existingStudent.Ed_Fiz = Ed_Fiz;
-      existingStudent.Stiinte = Stiinte;
-      existingStudent.Engleza = Engleza;
-      existingStudent.Biologia = Biologia;
-      existingStudent.Rusa = Rusa;
-      existingStudent.Optional = Optional;
-      
-      // Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Bio, Rusa
-  
-      const updatedStudent = await existingStudent.save();
-  
-      return res.status(200).json(updatedStudent);
-    } catch (error) {
-      console.error(error);
-      return res.status(500).json({ message: 'Server error' });
-    }
-  }
-  
-
-  async getElevi(req, res){
-    try {
-        const users = await Elev.find()
-        res.json(users)
-    } catch (e) {
-        console.log(e)
-        }
-    }
-  
-    async getElev(req, res){
-    try {
-    const {idnp} = req.params;
-              const existingStudent = await Elev.findOne({IDNP: idnp});
-            if (existingStudent) {
-                return res.status(200).json(existingStudent);
-                  }
-            else {
-                return res.status(404).json({ message: 'Student not found' });
-              }
-    } catch (e) {
-        console.error(e);
-        return res.status(500).json({ message: 'Server error' });
-        }
-    }
-    
-    async deleteElev(req, res) {
+    // începutul unui an școlar nou: șterge elevii și mediile ambelor semestre
+    async ClearDB(req, res) {
         try {
-          const { idnp } = req.params;
-      
-          const existingStudent = await Elev.findOne({ IDNP: idnp });
-      
-          if (!existingStudent) {
-            return res.status(404).json({ message: 'Elev not found' });
-          }
-      
-          await Elev.deleteOne(existingStudent);
-      
-          return res.status(200).json({ message: 'Elev deleted successfully' });
-        } catch (error) {
-          console.error(error);
-          return res.status(500).json({ message: 'Server error' });
+            await Promise.all([Elev.deleteMany(), Elev2.deleteMany(), ElevM1.deleteMany(), ElevM2.deleteMany()])
+            return res.json({ message: 'Datele anului școlar au fost șterse.' })
+        } catch (e) {
+            console.error('Golire bază:', e)
+            return res.status(500).json({ message: 'Eroare de server.' })
         }
-      }
-      
-      async getClass(req, res) {
-      try {
-        const { class: selectedClass } = req.query;
-        let query = {};
-      
-        if (selectedClass) {
-          query.Class = selectedClass;
-        }
-      
-        // Assuming you have a data source or database
-        // Retrieve the students based on the selected class
-        const students = await Elev.find(query);
-
-        if (students.length > 0) {
-          res.status(200).json(students); // Return the students data as JSON response
-        } else {
-          res.status(404).json({ message: 'No students found' });
-        }
-      } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error' });
-      }
-      };
-
-      async getClassMed1(req, res) {
-      try {
-        const { class: selectedClass } = req.query;
-        let query = {};
-      
-        if (selectedClass) {
-          query.Class = selectedClass;
-        }
-        const students = await ElevM1.find(query);
-
-        if (students.length > 0) {
-          res.status(200).json(students); // Return the students data as JSON response
-        } else {
-          res.status(404).json({ message: 'No students found' });
-        }
-      } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Server error' });
-      }
-      };
-
-
-// ----------------------------------------------------------------------------------------------------------sem2
-async addstudent2 (req, res) {
-  try {
-      const {IDNP, Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional } = req.body;
-                const existingStudent = await Elev2.findOne({IDNP});
-                if (existingStudent) {
-                  return res.status(400).json({ error: 'Student '+`${Name+' '+Surname}` +' with idnp '+ `${IDNP}` + ' already exists '  });
-                }
-                const student = new Elev2({IDNP, Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional});
-                await student.save();
-                return res.json({message: "Elev succes aded !!!"})
-  }catch (error) {
-      console.error('Error adding student:', error);
-  }
-};
-
-async postElev2(req, res) {
-  try {
-    const { idnp } = req.params;
-    const { Name, Surname, Class, Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Biologia, Rusa, Optional } = req.body;
-
-    const existingStudent = await Elev2.findOne({ IDNP: idnp });
-
-    if (!existingStudent) {
-      return res.status(404).json({ message: 'Student not found' });
     }
-
-    existingStudent.Name = Name;
-    existingStudent.Surname = Surname;
-    existingStudent.Class = Class;
-    existingStudent.Romana = Romana;
-    existingStudent.Mate = Mate;
-    existingStudent.Info = Info;
-    existingStudent.Istoria = Istoria;
-    existingStudent.Geografia = Geografia;
-    existingStudent.Chimia = Chimia;
-    existingStudent.Fizica = Fizica;
-    existingStudent.Ed_Fiz = Ed_Fiz;
-    existingStudent.Stiinte = Stiinte;
-    existingStudent.Engleza = Engleza;
-    existingStudent.Biologia = Biologia;
-    existingStudent.Rusa = Rusa;
-    existingStudent.Optional = Optional;
-    
-    // Romana, Mate, Info, Istoria, Geografia, Chimia, Fizica, Ed_Fiz, Stiinte, Engleza, Bio, Rusa
-
-    const updatedStudent = await existingStudent.save();
-
-    return res.status(200).json(updatedStudent);
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: 'Server error' });
-  }
 }
 
-
-async getElevi2(req, res){
-  try {
-      const users = await Elev2.find()
-      res.json(users)
-  } catch (e) {
-      console.log(e)
-      }
-  }
-
-  async getElev2(req, res){
-  try {
-  const {idnp} = req.params;
-            const existingStudent = await Elev2.findOne({IDNP: idnp});
-          if (existingStudent) {
-              return res.status(200).json(existingStudent);
-                }
-          else {
-              return res.status(404).json({ message: 'Student not found' });
-            }
-  } catch (e) {
-      console.error(e);
-      return res.status(500).json({ message: 'Server error' });
-      }
-  }
-  
-  async deleteElev2(req, res) {
-      try {
-        const { idnp } = req.params;
-    
-        const existingStudent = await Elev2.findOne({ IDNP: idnp });
-    
-        if (!existingStudent) {
-          return res.status(404).json({ message: 'Elev not found' });
-        }
-    
-        await Elev2.deleteOne(existingStudent);
-    
-        return res.status(200).json({ message: 'Elev deleted successfully' });
-      } catch (error) {
-        console.error(error);
-        return res.status(500).json({ message: 'Server error' });
-      }
-    }
-    
-    async getClass2(req, res) {
-    try {
-      const { class: selectedClass } = req.query;
-      let query = {};
-    
-      if (selectedClass) {
-        query.Class = selectedClass;
-      }
-    
-      // Assuming you have a data source or database
-      // Retrieve the students based on the selected class
-      const students = await Elev2.find(query);
-
-      if (students.length > 0) {
-        res.status(200).json(students); // Return the students data as JSON response
-      } else {
-        res.status(404).json({ message: 'No students found' });
-      }
-    } catch (error) {
-      console.error(error);
-      res.status(500).json({ message: 'Server error' });
-    }
-    };
-
-    async getClassMed2(req, res) {
-    try {
-      const { class: selectedClass } = req.query;
-      let query = {};
-    
-      if (selectedClass) {
-        query.Class = selectedClass;
-      }
-    
-      const students = await ElevM2.find(query);
-
-      if (students.length > 0) {
-        res.status(200).json(students); // Return the students data as JSON response
-      } else {
-        res.status(404).json({ message: 'No students found' });
-      }
-    } catch (error) {
-      console.error(error);
-      res.status(500).json({ message: 'Server error' });
-    }
-    };
-
-
-    async addMed2(req, res) {
-      async function GetMedia(str) {
-        var numberPattern = /\d+/g; // Regular expression to match one or more digits
-        var numbers = str.match(numberPattern); // Extract all numbers from the string
-        var sum = 0;
-
-        if (numbers) {
-          for (var i = 0; i < numbers.length; i++) {
-            sum += parseInt(numbers[i]); // Convert each number to an integer and add to the sum
-          }
-          sum /= i;
-        }
-        return sum;
-      }
-      
-      try {
-        const oldStudents = await Elev2.find(); // Get all students from the old database
-        
-        if (!oldStudents || oldStudents.length === 0) {
-          return res.status(404).json({ message: 'No students found in the old database' });
-        }
-
-        for (const oldStudent of oldStudents) {
-          const Elev = await ElevM2.findOne({ IDNP: oldStudent.IDNP }); // Check if student already exists in the new database
-
-        if (Elev) {
-          console.log(`Student with IDNP ${oldStudent.IDNP} already exists in the new database. Skipping...`);
-          continue; // Skip adding the student
-        }
-
-          const romanaMedia = await GetMedia(oldStudent.Romana);
-          const mateMedia = await GetMedia(oldStudent.Mate);
-          const infoMedia = await GetMedia(oldStudent.Info);
-          const istoriaMedia = await GetMedia(oldStudent.Istoria);
-          const geografiaMedia = await GetMedia(oldStudent.Geografia);
-          const chimiaMedia = await GetMedia(oldStudent.Chimia);
-          const fizicaMedia = await GetMedia(oldStudent.Fizica);
-          const edFizMedia = await GetMedia(oldStudent.Ed_Fiz);
-          const francezaMedia = await GetMedia(oldStudent.Stiinte);
-          const englezaMedia = await GetMedia(oldStudent.Engleza);
-          const biologiaMedia = await GetMedia(oldStudent.Biologia);
-          const rusaMedia = await GetMedia(oldStudent.Rusa);
-          const OptMedia = await GetMedia(oldStudent.Optional);
-
-          const newElev = new ElevM2({
-            IDNP: oldStudent.IDNP,
-            Name: oldStudent.Name,
-            Surname: oldStudent.Surname,
-            Class: oldStudent.Class,
-            Romana: romanaMedia,
-            Mate: mateMedia,
-            Info: infoMedia,
-            Istoria: istoriaMedia,
-            Geografia: geografiaMedia,
-            Chimia: chimiaMedia,
-            Fizica: fizicaMedia,
-            Ed_Fiz: edFizMedia,
-            Stiinte: francezaMedia,
-            Engleza: englezaMedia,
-            Biologia: biologiaMedia,
-            Rusa: rusaMedia,
-            Optional: OptMedia
-          });
-
-          await newElev.save();
-        }
-
-        return res.json({ message: "Students successfully copied to the new database!" });
-      } catch (error) {
-        console.error('Error copying students:', error);
-        return res.status(500).json({ message: 'Server error' });
-      }
-    };
-
-
-
-
-}
-
-
-
-  
-
-module.exports = new authController()
+const c = new authController()
+Object.assign(c, {
+    addstudent: sem1.add, addstudent2: sem2.add,
+    postElev: sem1.update, postElev2: sem2.update,
+    deleteElev: sem1.remove, deleteElev2: sem2.remove,
+    getElev: sem1.one, getElev2: sem2.one,
+    getElevi: sem1.list, getElevi2: sem2.list,
+    getClass: sem1.list, getClass2: sem2.list,
+    getClassMed1: sem1.listMed, getClassMed2: sem2.listMed,
+    addMed: sem1.computeMed, addMed2: sem2.computeMed,
+})
+module.exports = c
