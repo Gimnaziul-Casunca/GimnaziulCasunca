@@ -1,0 +1,39 @@
+# Verificare automată: la fiecare PR și la fiecare push pe main
+# se instalează dependențele, se construiește interfața și se verifică că serverul se încarcă.
+name: Verificare build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            Client/package-lock.json
+
+      - name: Dependențe server
+        run: npm ci
+
+      - name: Build interfață (Client)
+        run: npm run build
+
+      - name: Serverul se încarcă
+        env:
+          MONGODB_URI: mongodb://localhost:27017/test
+          JWT_SECRET: ci-only-secret
+        run: node -e "require('./api/index.js'); console.log('API OK')"
