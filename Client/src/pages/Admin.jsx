@@ -4,6 +4,7 @@ import { Empty, Modal, Segmented, Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import StudentForm from '../components/StudentForm.jsx';
 import ImportModal from '../components/ImportModal.jsx';
+import PrintSheet, { PrintButton } from '../components/PrintSheet.jsx';
 import { CLASSES, LABEL, SUBJECTS, average, fmt, overall, parseGrades, subjectsFor, tone } from '../subjects';
 
 const PAGE = 40;
@@ -259,8 +260,8 @@ export default function Admin({ user }) {
       {form && <StudentForm student={form.student} semester={semester} defaultClass={cls} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} />}
       {view && (
         <Modal title="Notele elevului" wide onClose={() => setView(null)}
-          footer={<><button className="btn" onClick={() => setView(null)}>Închide</button><button className="btn primary" onClick={() => { setForm({ student: view }); setView(null); }}>Editează</button></>}>
-          <StudentCard student={view} semLabel={semLabel} />
+          footer={<><button className="btn" onClick={() => setView(null)}>Închide</button><PrintButton className="btn" /><button className="btn primary" onClick={() => { setForm({ student: view }); setView(null); }}>Editează</button></>}>
+          <PrintSheet title={`Notele, ${semLabel}`}><StudentCard student={view} semLabel={semLabel} /></PrintSheet>
         </Modal>
       )}
     </div>

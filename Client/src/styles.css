@@ -366,3 +366,22 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 .year-tbl tfoot th, .year-tbl tfoot td { border-bottom: 0; border-top: 2px solid var(--line); }
 .year-tbl .avg.strong { font-weight: 800; }
 @media (max-width: 640px) { .year-tbl th, .year-tbl td { padding: 8px 3px; font-size: .9rem; } }
+
+/* tipărire / PDF a fișei elevului (#19) */
+.print-only { display: none; }
+.print-row { display: flex; justify-content: flex-end; margin: -6px 0 18px; }
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .print-sheet, .print-sheet * { visibility: visible; }
+  .print-sheet { position: absolute; left: 0; top: 0; width: 100%; }
+  .modal-bg, .modal, .modal-b { position: static !important; overflow: visible !important; max-height: none !important; box-shadow: none !important; background: none !important; transform: none !important; }
+  .print-only { display: block; }
+  .print-head { display: flex !important; align-items: center; gap: 12px; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 2px solid #0f2a4f; font-size: 11pt; }
+  .print-head b { font-size: 14pt; color: #0f2a4f; }
+  .print-foot { margin-top: 16px; font-size: 9pt; color: #555; }
+  .print-sheet .card { box-shadow: none !important; border: 1px solid #ccc; break-inside: avoid; }
+  .print-sheet .grade, .print-sheet .avg, .print-sheet .big-avg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print, .fab, .toast-wrap { display: none !important; }
+}

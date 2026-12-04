@@ -3,6 +3,7 @@ import { api, sem } from '../api';
 import { Segmented, Spinner, useUI } from '../components/ui.jsx';
 import StudentCard from '../components/StudentCard.jsx';
 import YearCard from '../components/YearCard.jsx';
+import PrintSheet, { PrintButton } from '../components/PrintSheet.jsx';
 
 // Pagina publică: părinții și elevii își văd notele după IDNP
 export default function Home() {
@@ -58,8 +59,15 @@ export default function Home() {
         {state.error && <div className="alert bad" role="alert">{state.error}</div>}
       </form>
       {state.loading && <Spinner label="Căutăm elevul…" />}
-      {state.year && <YearCard s1={state.year.s1} s2={state.year.s2} />}
-      {state.student && <StudentCard student={state.student} semLabel={semester === '2' ? 'Semestrul II' : 'Semestrul I'} />}
+      {(state.year || state.student) && (
+        <>
+          <PrintSheet title={state.year ? 'Situația anuală' : `Notele, ${semester === '2' ? 'Semestrul II' : 'Semestrul I'}`}>
+            {state.year && <YearCard s1={state.year.s1} s2={state.year.s2} />}
+            {state.student && <StudentCard student={state.student} semLabel={semester === '2' ? 'Semestrul II' : 'Semestrul I'} />}
+          </PrintSheet>
+          <div className="print-row"><PrintButton /></div>
+        </>
+      )}
       <div className="share">
         <span className="muted small">Trimiteți pagina altor părinți</span>
         <button className="btn sm" type="button" onClick={share}>🔗 Distribuie linkul</button>
