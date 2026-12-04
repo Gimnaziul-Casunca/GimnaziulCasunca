@@ -5,7 +5,7 @@ import StudentCard from '../components/StudentCard.jsx';
 import StudentForm from '../components/StudentForm.jsx';
 import ImportModal from '../components/ImportModal.jsx';
 import PrintSheet, { PrintButton } from '../components/PrintSheet.jsx';
-import { CLASSES, LABEL, SUBJECTS, average, fmt, overall, parseGrades, subjectsFor, tone } from '../subjects';
+import { CLASSES, LABEL, SUBJECTS, average, fmt, formatGrades, overall, parseGrades, subjectsFor, tone } from '../subjects';
 
 const PAGE = 40;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -128,7 +128,7 @@ export default function Admin({ user }) {
     const keys = subj ? [subj] : SUBJECTS.map(([k]) => k);
     const last = subj ? `Media ${LABEL[subj]}` : 'Media generală';
     const rows = [['IDNP', 'Nume', 'Prenume', 'Clasa', ...keys.map((k) => LABEL[k]), last]];
-    for (const s of filtered) rows.push([s.IDNP, s.Name, s.Surname, s.Class, ...keys.map((k) => s[k] || ''), rowAvg(s) ?? '']);
+    for (const s of filtered) rows.push([s.IDNP, s.Name, s.Surname, s.Class, ...keys.map((k) => (tab === 'medii' ? s[k] || '' : formatGrades(s[k]))), rowAvg(s) ?? '']);
     download(`${tab === 'medii' ? 'medii' : 'note'}_sem${semester}${cls !== '' ? '_clasa' + cls : ''}${subj ? '_' + subj : ''}.csv`, rows);
   };
 
@@ -215,7 +215,7 @@ export default function Admin({ user }) {
                         <td data-label="Clasa"><span className="badge">{s.Class}</span></td>
                         <td data-label={subj ? LABEL[subj] : 'Note'}>
                           {subj
-                            ? (g.length ? <span className="grades">{g.map((x, i) => <span key={i} className={`grade ${tone(x)}`}>{fmt(x)}</span>)}</span> : <span className="muted">fără note</span>)
+                            ? (g.length ? <span className="grades">{g.map((x, i) => <React.Fragment key={i}>{i > 0 && <span className="sep">,</span>}<span className={`grade ${tone(x)}`}>{fmt(x)}</span></React.Fragment>)}</span> : <span className="muted">fără note</span>)
                             : (n ? `${n} note` : <span className="muted">fără note</span>)}
                         </td>
                         <td data-label={subj ? 'Media' : 'Media generală'}><span className={`pill ${tone(avg)}`}>{fmt(avg)}</span></td>

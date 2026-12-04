@@ -17,6 +17,7 @@ function parseGrades(str) {
   return (String(str || '').match(/\d+(?:\.\d+)?/g) || []).map(Number);
 }
 // scrierea uniformă a notelor la salvare: "10,8, 8" -> "10 8 8"
-const normalizeGrades = (str) => String(str ?? '').replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+// (separate prin virgulă: "10 8,8" -> "10, 8, 8")
+const normalizeGrades = (str) => String(str ?? '').split(/[\s,;]+/).filter(Boolean).join(', ');
 
 module.exports = { SUBJECTS, average, parseGrades, normalizeGrades };

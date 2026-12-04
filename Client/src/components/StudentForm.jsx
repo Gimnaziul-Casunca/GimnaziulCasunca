@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, sem } from '../api';
 import { Modal, Segmented, useUI } from './ui.jsx';
-import { CLASSES, LABEL, SUBJECTS, average, fmt, parseGrades, subjectsFor, tone } from '../subjects';
+import { CLASSES, LABEL, SUBJECTS, average, fmt, formatGrades, parseGrades, subjectsFor, tone } from '../subjects';
 
 const SUBJ_KEYS = SUBJECTS.map(([k]) => k);
 const SEM_LABEL = { 1: 'Semestrul I', 2: 'Semestrul II' };
-const gradesOf = (s) => Object.fromEntries(SUBJ_KEYS.map((k) => [k, s?.[k] ? String(s[k]) : '']));
+const gradesOf = (s) => Object.fromEntries(SUBJ_KEYS.map((k) => [k, s?.[k] ? formatGrades(s[k]) : '']));
 const gradeErrors = (g) => {
   const e = {};
   for (const k of SUBJ_KEYS) if (parseGrades(g[k]).some((n) => n < 1 || n > 10)) e[k] = 'Notele trebuie să fie între 1 și 10.';
@@ -130,7 +130,7 @@ export default function StudentForm({ student, semester, defaultClass, onClose, 
           <h3 className="m0">Note: {SEM_LABEL[tab]}</h3>
           <label className="check small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> toate disciplinele</label>
         </div>
-        <p className="muted small m0 mb">Notele se scriu separate prin spațiu, ex. <code>9 10 8</code> sau <code>9, 10, 8</code>. Media se calculează automat.{!isNew && ' Puteți completa ambele semestre și apăsa o singură dată „Salvează”.'}</p>
+        <p className="muted small m0 mb">Notele se scriu separate prin virgulă, ex. <code>9, 10, 8</code> (merge și cu spațiu). Media se calculează automat.{!isNew && ' Puteți completa ambele semestre și apăsa o singură dată „Salvează”.'}</p>
         {loading ? <p className="muted small">Se încarcă notele…</p>
           : d.Class === '' && !all ? <div className="alert info">Alegeți clasa ca să vedeți disciplinele ei.</div> : (
             <div className="grades-grid">
@@ -139,7 +139,7 @@ export default function StudentForm({ student, semester, defaultClass, onClose, 
                 return (
                   <label key={`${tab}-${k}`} className="field grade-field"><span>{LABEL[k]}</span>
                     <div className="input-row">
-                      <input value={cur[k] || ''} onChange={setGrade(k)} autoComplete="off" placeholder="ex. 9 10 8" aria-invalid={!!(touched && errors[k])} />
+                      <input value={cur[k] || ''} onChange={setGrade(k)} autoComplete="off" placeholder="ex. 9, 10, 8" aria-invalid={!!(touched && errors[k])} />
                       <span className={`pill ${tone(a)}`} title="Media">{fmt(a)}</span>
                     </div>
                     {err(k)}
