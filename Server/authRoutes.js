@@ -35,6 +35,7 @@ router.put('/modstud/:idnp', auth, controller.postElev)
 router.put('/modstud2/:idnp', auth, controller.postElev2)
 router.delete('/delstud/:idnp', auth, controller.deleteElev)
 router.delete('/delstud2/:idnp', auth, controller.deleteElev2)
+router.post('/copysem', auth, controller.copySemester)
 
 // doar administrator
 router.post('/registration', admin, controller.registration)

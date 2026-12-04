@@ -98,6 +98,23 @@ export default function Admin({ user }) {
     try { await api('DELETE', `${sem(semester, '/delstud')}/${s.IDNP}`); toast('Elevul a fost șters.'); load(); }
     catch (e) { toast(e.message, 'bad'); }
   };
+  const [copyBusy, setCopyBusy] = useState(false);
+  const copyFromSem1 = async () => {
+    const ok = await confirm({
+      title: 'Copiază elevii din Semestrul I',
+      text: 'Toți elevii din Semestrul I (IDNP, nume, prenume, clasă) vor fi adăugați în Semestrul II, fără note. Elevii care există deja în Semestrul II nu se modifică.',
+      ok: 'Copiază elevii',
+    });
+    if (!ok) return;
+    setCopyBusy(true);
+    try {
+      const r = await api('POST', '/copysem');
+      if (r.message) toast(r.message, 'bad');
+      else toast(`Au fost copiați ${r.copied} elevi${r.skipped ? ` (${r.skipped} existau deja în Semestrul II)` : ''}.`);
+      await load();
+    } catch (e) { toast(e.message, 'bad'); }
+    setCopyBusy(false);
+  };
   const recompute = async () => {
     setMedBusy(true);
     try { const r = await api('GET', sem(semester, '/newmed')); toast(`Mediile au fost recalculate (${r.updated} elevi).`); await load(); }
@@ -159,6 +176,7 @@ export default function Admin({ user }) {
         <button role="tab" aria-selected={tab === 'elevi'} className={tab === 'elevi' ? 'on' : ''} onClick={() => setTab('elevi')}>Elevi și note</button>
         <button role="tab" aria-selected={tab === 'medii'} className={tab === 'medii' ? 'on' : ''} onClick={() => setTab('medii')}>Medii</button>
         <span className="grow" />
+        {tab === 'elevi' && semester === '2' && <button className="btn sm" onClick={copyFromSem1} disabled={copyBusy}>{copyBusy ? 'Se copiază…' : '⇢ Copiază elevii din Sem. I'}</button>}
         {tab === 'medii' && <button className="btn sm primary" onClick={recompute} disabled={medBusy}>{medBusy ? 'Se calculează…' : '↻ Recalculează mediile'}</button>}
         <button className="btn sm" onClick={exportCsv} disabled={!filtered.length}>⬇ Export CSV</button>
       </div>
@@ -168,7 +186,11 @@ export default function Admin({ user }) {
           <Empty icon={query ? '🔎' : '🎒'} title={query ? 'Niciun elev găsit' : tab === 'medii' ? 'Nu sunt medii calculate' : 'Nu există elevi'}>
             {query ? <p>Încercați alt nume sau IDNP.</p>
               : tab === 'medii' ? <p>Apăsați „Recalculează mediile” ca să le calculați din notele {semLabel.toLowerCase().replace('semestrul', 'semestrului')}.</p>
-                : <><p>Adăugați primul elev în {semLabel}{cls !== '' ? `, clasa ${cls}` : ''}.</p><button className="btn accent" onClick={() => setForm({ student: null })}>+ Adaugă elev</button></>}
+                : <><p>Adăugați primul elev în {semLabel}{cls !== '' ? `, clasa ${cls}` : ''}{semester === '2' ? ' sau copiați elevii din Semestrul I' : ''}.</p>
+                  <div className="row" style={{ justifyContent: 'center' }}>
+                    {semester === '2' && <button className="btn primary" onClick={copyFromSem1} disabled={copyBusy}>{copyBusy ? 'Se copiază…' : '⇢ Copiază elevii din Semestrul I'}</button>}
+                    <button className="btn accent" onClick={() => setForm({ student: null })}>+ Adaugă elev</button>
+                  </div></>}
           </Empty>
         ) : tab === 'elevi' ? (
           <>
