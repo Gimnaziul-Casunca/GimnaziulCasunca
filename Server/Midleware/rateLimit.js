@@ -26,12 +26,17 @@ function rateLimit({ name, max, windowMs, message }) {
     req.rateLimitKey = key;
     try {
       const now = Date.now();
-      // fereastra expirată: se reîncepe numărătoarea
-      await RateLimit.deleteOne({ key, expiresAt: { $lte: new Date(now) } });
+      const nowD = new Date(now);
+      // o singură interogare (atomică): dacă fereastra a expirat sau nu există, contorul începe de la 1,
+      // altfel crește cu 1
+      const expired = { $or: [{ $not: ['$expiresAt'] }, { $lte: ['$expiresAt', nowD] }] };
       const doc = await RateLimit.findOneAndUpdate(
         { key },
-        { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now + windowMs) } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        [{ $set: {
+          count: { $cond: [expired, 1, { $add: ['$count', 1] }] },
+          expiresAt: { $cond: [expired, new Date(now + windowMs), '$expiresAt'] },
+        } }],
+        { upsert: true, new: true, lean: true }
       );
       const left = Math.max(0, doc.expiresAt.getTime() - now);
       res.set('RateLimit-Limit', String(max));

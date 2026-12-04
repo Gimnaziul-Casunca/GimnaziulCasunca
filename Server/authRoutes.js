@@ -16,6 +16,7 @@ const admin = role(['ADMIN'], ['DirectorAdmin'])
 
 // public: autentificare și consultarea notelor unui elev după IDNP
 router.post('/login', loginLimit, controller.login)
+router.get('/elevi/:idnp', idnpLimit, controller.getElevBoth)
 router.get('/elev/:idnp', idnpLimit, controller.getElev)
 router.get('/elev2/:idnp', idnpLimit, controller.getElev2)
 
