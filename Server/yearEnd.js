@@ -70,16 +70,16 @@ module.exports = {
     } catch (e) { return fail(res, e, 'previzualizare') }
   },
 
-  // FINISARE AN: arhivă (export) → note/medii șterse → elevii +1 clasă → clasa a 9-a scoasă
+  // FINISARE AN (fără salvarea datelor): note/medii șterse → elevii +1 clasă → clasa a 9-a scoasă.
+  // Nu se creează arhivă, deci finisarea nu poate fi anulată din istoric.
   async finish(req, res) {
     try {
       const p = await promotionPlan()
       if (!p.total) return res.status(400).json({ message: 'Nu există elevi: anul nu poate fi finisat.' })
-      const archive = await archiveCurrent('finish', req.user.username)
       await Promise.all(PARTS.map(([, M]) => M.deleteMany()))
       if (p.next.length) await Elev.insertMany(p.next, { ordered: false })
       return res.json({
-        archiveId: String(archive._id), promoted: p.next.length, graduates: p.graduates,
+        promoted: p.next.length, graduates: p.graduates,
         message: `Anul a fost finisat: ${p.next.length} elevi au trecut în clasa următoare, ${p.graduates} absolvenți au fost scoși.`,
       })
     } catch (e) { return fail(res, e, 'finisarea anului') }
