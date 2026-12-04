@@ -404,3 +404,4 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--bad); 
 .restore-file label.btn { cursor: pointer; }
 .more-actions summary { cursor: pointer; font-weight: 700; }
 .more-actions[open] summary { margin-bottom: 8px; }
+.mt-s { margin-top: 8px; }

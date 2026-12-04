@@ -41,9 +41,16 @@ export default function NewYear() {
       const r = await api('POST', '/year/finish');
       toast(r.message);
       setText(''); setAgree(false);
-      try { await download({ id: r.archiveId, createdAt: new Date() }); } catch { toast('Exportul nu s-a descărcat; îl găsiți în istoric.', 'bad'); }
       changed();
     } catch (e) { toast(e.message, 'bad'); }
+    setBusy('');
+  };
+
+  // copie opțională a datelor actuale (nu se salvează nimic pe server)
+  const downloadCurrent = async () => {
+    setBusy('backup');
+    try { saveJson(`gimnaziu-date-${new Date().toISOString().slice(0, 10)}.json`, await api('GET', '/backup')); }
+    catch (e) { toast(e.message, 'bad'); }
     setBusy('');
   };
 
@@ -96,19 +103,21 @@ export default function NewYear() {
     <div className="narrow year-end">
       <div className="card danger-zone">
         <h1>Finisare an școlar</h1>
-        <p className="muted">La finisare, în ordine:</p>
+        <p className="muted">La finisare:</p>
         <ol className="steps-list">
-          <li><b>Export</b> al tuturor datelor din Semestrul I și II (elevi, note, medii): se descarcă fișierul și rămâne o arhivă în istoric.</li>
-          <li>Toate <b>notele și mediile se șterg</b>.</li>
+          <li>Toate <b>notele și mediile se șterg</b> (Semestrul I și II).</li>
           <li>Elevii <b>trec în clasa următoare</b> (+1); elevii clasei a 9-a absolvă și <b>dispar</b> din listă.</li>
         </ol>
+        <div className="alert warn small"><b>Datele nu se salvează</b>, iar finisarea <b>nu se poate anula</b>. Dacă doriți totuși o copie a notelor, descărcați-o înainte:
+          <div className="mt-s"><button type="button" className="btn sm" onClick={downloadCurrent} disabled={!!busy}>{busy === 'backup' ? 'Se pregătește…' : '⬇ Descarcă datele (opțional)'}</button></div>
+        </div>
         {p && (
           <div className="alert info">
             Acum: Sem. I <b>{p.counts.semestrul1}</b> elevi · Sem. II <b>{p.counts.semestrul2}</b> elevi.
             {p.total > 0 && <> După finisare (din Semestrul {p.source === 2 ? 'II' : 'I'}): <b>{p.promoted}</b> elevi trec, <b>{p.graduates}</b> absolvă.</>}
           </div>
         )}
-        <label className="check small mb"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> Am înțeles ce se întâmplă (operația se poate anula din istoric)</label>
+        <label className="check small mb"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> Am înțeles: notele se șterg definitiv și elevii trec în clasa următoare</label>
         <label className="field"><span>Pentru confirmare scrieți <b>{WORD}</b></span>
           <input value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoComplete="off" disabled={!agree} />
         </label>
@@ -119,9 +128,9 @@ export default function NewYear() {
       </div>
 
       <div className="card">
-        <h2>Anulare finisare / istoric</h2>
-        <p className="muted small">Înaintea fiecărei operații mari se păstrează o arhivă. „Readu datele” revine exact la starea de atunci.</p>
-        {lastFinish && <div className="alert warn small">Ultima finisare: <b>{dt(lastFinish.createdAt)}</b> ({lastFinish.by}). Pentru a o anula apăsați „Readu datele” la ea.</div>}
+        <h2>Istoric și restaurare</h2>
+        <p className="muted small">Arhivele existente (ex. înainte de ștergerea tuturor elevilor sau de o restaurare). „Readu datele” revine exact la starea de atunci. Finisarea anului nu creează arhivă.</p>
+        {lastFinish && <div className="alert info small">Arhivă de la o finisare anterioară: <b>{dt(lastFinish.createdAt)}</b> ({lastFinish.by}).</div>}
         {archives.loading ? <p className="muted small">Se încarcă…</p>
           : archives.error ? <div className="alert bad">{archives.error}</div>
             : !archives.list.length ? <p className="muted small">Încă nu există arhive.</p>
